@@ -28,10 +28,10 @@ function coast() {
   for (let y = 0; y < 64; y++)
     for (let x = 0; x < 256; x++) {
       const d = hypot(x - 174, y - 28);
-      const l = 0.54 + 0.012 * y + max(0, 1 - d / 42) * 0.7;
+      const l = 1.22 + 0.011 * y + max(0, 1 - d / 42) * 0.7;
 
-      const v = tone(l, x, y);
-      dot(x, y, y > 54 ? 0 : v === 2 ? 3 : v, 0);
+      const v = y < 3 ? 0 : tone(l, x, y);
+      dot(x, y, y > 54 ? 0 : min(2, v), 0);
     }
   for (const [x, y, w] of [
     [61, 37, 38],
@@ -51,7 +51,7 @@ function coast() {
             (t - 0.52) ** 2 * 2 - 0.12,
             (t - 0.78) ** 2 * 2 - 0.05,
           );
-        if (j >= edge) dot(x + i, y + j, j - edge < 3 ? 3 : 1, 0);
+        if (j >= edge) dot(x + i, y + j, j - edge < 3 ? 3 : 2, 0);
       }
   }
   for (const [x, y, w] of [
@@ -65,8 +65,8 @@ function coast() {
     [5, 43, 21],
   ])
     bar(x, y, w, 1, 3, 0);
-  oval(174, 29, 11, 11, 2, 1);
-  oval(174, 28, 10, 10, 3, 1);
+  oval(174, 29, 11, 11, 2, 0);
+  oval(174, 28, 10, 10, 3, 0);
   for (let i = 0; i < 31; i++) {
     const x = (i * 97) % 251,
       y = 55 + ((i * 5 + ((i * i) % 13)) % 9);
@@ -165,17 +165,17 @@ export function ocean(f) {
         c = sin(0.12 * u + z * 1.15 + 1.2 * b + t);
       const slope = 0.45 * v + 0.34 * b + 0.21 * c;
       const patch = sin(0.08 * u + z * 0.19 - t + 0.64 * b) + cos(0.043 * u - z * 0.4 + v + t);
-      const ray = (x - 174 + 7 * q + 7 * sh + 10 * slope) / (5 + 28 * d);
-      let l = 0.33 + 2.32 * d + 0.21 * patch + 0.19 * slope + 0.12 * sin(2.7 * z + v + b + t);
+      const ray = (x - 174 + 7 * q + 7 * sh + 10 * slope) / (5 + 18 * d);
+      let l = 0.52 + 1.23 * d + 0.26 * patch + 0.19 * slope + 0.17 * sin(2.7 * z + v + b + t);
       l -= 0.56 * max(0, 1 - abs(x - 27) / 53) * sat(1 - 3 * d);
-      l += exp(-ray * ray) * (0.76 + 3.1 * sat(0.14 + 0.54 * sh + 0.37 * q + 0.76 * slope));
-      const p = (x - 128) * 0.093 + 1.4 * v + 0.58 * sin(x * 0.032 + t) + b * 0.55;
+      l += exp(-ray * ray) * (0.25 + 2.42 * sat(0.14 + 0.54 * sh + 0.37 * q + 0.76 * slope));
+      const p = (x - 128) * 0.115 + 1.05 * v + 0.58 * sin(x * 0.032 + t) + b * 0.55;
       const h = z * 0.42 + 0.49 * b + 0.45 * cos(z * 0.18 - u * 0.11 + t);
       const fold = abs(
         sin(p + h * 0.74) + sin(h * 1.44 - p * 0.26 + t) + 0.43 * cos(h * 0.71 + p * 0.38 + t),
       );
-      const lace = sat(1 - fold * 3.1);
-      l += sat((d - 0.22) * 1.47) * (1.18 * lace + 0.36 * sat(1 - fold * 1.26));
+      const lace = sat(1 - fold * 1.95);
+      l += sat((d - 0.22) * 1.47) * (0.96 * lace + 0.3 * sat(1 - fold * 1.26));
       lum[y * 256 + x] = sat(l / 4) * 4;
     }
   }
@@ -189,14 +189,14 @@ export function ocean(f) {
       peak = max(v, peak);
       avg += v;
     }
-    const bright = avg > 102 || peak > 3.3;
+    const bright = y0 >= 144 || (y0 >= 88 && peak > 2.3);
     pal[j] = bright ? 1 : 0;
     for (let k = 0; k < 64; k++) {
       const x = x0 + (k % 8),
         y = y0 + (k >> 3),
         adr = x + 256 * y,
         l = lum[adr];
-      ink[adr] = tone(bright ? (l <= 2 ? l * 0.5 : l - 1) : min(3, l), x, y);
+      ink[adr] = tone(min(3, l), x, y);
     }
   }
   return { ink, pal };

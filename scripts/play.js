@@ -35,26 +35,46 @@ const machine = target(platform);
 const dive = (process.env.DIVE || (platform === 'atari5200' ? 'a' : platform === 'nes' ? 'b' : 'a,b')).split(
   ',',
 );
-const swim = [
-  [26],
-  [42, 'right'],
-  [28, 'up', 'right'],
-  [28, 'up'],
-  [20, 'left'],
-  [32, 'left', ...dive],
-  [21, 'down', ...dive],
-  [24, 'down'],
-  [38, 'left', 'down'],
-  [23, 'down'],
-  [34, 'right'],
-  [28, ...(platform === 'nes' ? ['a'] : [])],
-  [30, 'up', 'right'],
-  [29, 'up', ...dive],
-  [16, 'left', ...dive],
-  [34, 'left'],
-  [34, 'down'],
-  [35],
-].map(([frames, ...buttons]) => step(Math.round((frames * info.fps) / 60), ...buttons));
+const swim = (
+  platform === 'nes'
+    ? [
+        [20],
+        [28, 'b'],
+        [65],
+        [35, 'right', 'a'],
+        [14, 'right'],
+        [45],
+        [36, 'up', 'left'],
+        [22, 'left', 'b'],
+        [38, 'down', 'left'],
+        [38],
+        [34, 'right', 'a'],
+        [38, 'down'],
+        [20, 'b'],
+        [50],
+        [39, 'left'],
+      ]
+    : [
+        [26],
+        [42, 'right'],
+        [28, 'up', 'right'],
+        [28, 'up'],
+        [20, 'left'],
+        [32, 'left', ...dive],
+        [21, 'down', ...dive],
+        [24, 'down'],
+        [38, 'left', 'down'],
+        [23, 'down'],
+        [34, 'right'],
+        [28],
+        [30, 'up', 'right'],
+        [29, 'up', ...dive],
+        [16, 'left', ...dive],
+        [34, 'left'],
+        [34, 'down'],
+        [35],
+      ]
+).map(([frames, ...buttons]) => step(Math.round((frames * info.fps) / 60), ...buttons));
 const shot = (name) => call('frame', { op: 'screenshot', path: join(out, name + '.png') });
 try {
   await call('loadMedia', {

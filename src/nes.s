@@ -20,9 +20,10 @@ row=18
 temp=19
 old=20
 tone=21
+screen=25
 palette:
-.byte $11,$21,$2c,$31, $11,$2c,$3c,$30, $11,$01,$1a,$2a, $11,$0f,$16,$30
-.byte $11,$0f,$16,$30, $11,$01,$12,$21, $11,$11,$31,$30, $11,$01,$21,$31
+.byte $11,$21,$31,$30, $11,$21,$3c,$30, $11,$01,$1a,$2a, $11,$0f,$16,$30
+.byte $11,$0f,$16,$30, $11,$01,$12,$21, $11,$11,$31,$30, $11,$01,$11,$31
 reset:
  sei
  cld
@@ -47,6 +48,12 @@ reset:
  sta $5104
  lda #0
  sta $5105
+ lda #2
+ sta $5102
+ lda #1
+ sta $5103
+ lda #0
+ sta $5113
  sta $2000
  lda #$3f
  sta $2006
@@ -56,6 +63,19 @@ reset:
  inx
  cpx #32
  bne :-
+ lda #$20
+ sta $2006
+ lda #0
+ sta $2006
+ ldx #4
+: sta $2007
+ clc
+ adc #1
+ bne :-
+ dex
+ bne :-
+ lda #$55
+ sta $5105
  lda #$20
  sta $2006
  lda #0
@@ -82,6 +102,7 @@ reset:
  dex
  bpl :-
  jsr home
+ jsr prepare
  jsr wait
  lda #$1e
  sta $2001
@@ -151,6 +172,7 @@ moved:
  sta direction
  lda pad
  and #1
+ eor #1
  sta flipped
 : lda flight
  beq grounded
@@ -214,30 +236,75 @@ render:
  jsr detail
  jsr ring
  jsr sound
+ lda tick
+ and #1
+ bne :+
  jsr compose
- jsr wait
+: jsr wait
+ lda #0
+ sta $2001
  lda #0
  sta $2003
  sta $5130
  sta $5120
  lda #34
  sta $5122
+ lda #35
+ sta $5123
  lda #2
  sta $4014
- lda age
+ lda tick
+ and #31
  lsr
  tax
  inx
  stx $5121
+ ; Stream half of the hidden nametable per refresh during extended blanking.
+ ; Switch back to the displayed table until the second half is complete.
+ lda screen
+ sta $5105
+ lda tick
+ and #1
+ bne second
+ lda #$21
+ sta $2006
+ lda #0
+ sta $2006
+ jsr firstHalf
+ lda screen
+ eor #$55
+ sta $5105
+ jmp resume
+second:
+ lda #$22
+ sta $2006
+ lda #$60
+ sta $2006
+ jsr secondHalf
+ lda screen
+ eor #$55
+ sta screen
  ldx wave
  lda pages,x
  sta $5130
+resume:
+ ; Align the PPU restart between visible scanlines.
+ .repeat 15
+ nop
+ .endrepeat
  lda #0
  sta $2000
  sta $2005
  sta $2005
- ; Write the next view from top to bottom ahead of the raster.
+ sta $2006
+ sta $2006
+ lda #$1e
+ sta $2001
+ lda tick
+ and #1
+ beq :+
  jsr animate
+:
  inc tick
  lda tick
  and #1
@@ -245,9 +312,11 @@ render:
  inc wave
  lda wave
  cmp #24
- bcc :+
+ bcc prepared
  lda #0
  sta wave
+prepared:
+ jsr prepare
 : jmp loop
 wait:
  bit $2002
@@ -403,7 +472,9 @@ forward: .byte 0,8,16
 reverse: .byte 16,8,0
 detail:
  lda dive
- bne @spray
+ beq :+
+ jmp @spray
+:
  lda flight
  bne @reflection
  lda direction
@@ -439,7 +510,7 @@ detail:
 @reflection:
  lda py
  clc
- adc #1
+ adc #2
  sta $200,x
  sta $204,x
  lda tick
@@ -463,7 +534,71 @@ detail:
  clc
  adc #8
  tax
+ lda py
+ clc
+ adc #9
+ sta $200,x
+ lda tick
+ lsr
+ lsr
+ and #7
+ clc
+ adc #180
+ sta $201,x
+ lda #3
+ sta $202,x
+ lda px
+ sec
+ sbc #4
+ sta $203,x
+ txa
+ clc
+ adc #4
+ tax
 @spray:
+ lda age
+ cmp #16
+ bcc :+
+ rts
+:
+ and #14
+ asl
+ asl
+ clc
+ adc #192
+ sta base
+ ldy #0
+@jet:
+ lda rx
+ cmp #20
+ bcs :+
+ lda #20
+: cmp #235
+ bcc :+
+ lda #235
+: sec
+ sbc #20
+ clc
+ adc jetX,y
+ sta $203,x
+ lda ry
+ sec
+ sbc #14
+ clc
+ adc jetY,y
+ sta $200,x
+ lda base
+ sta $201,x
+ inc base
+ lda #2
+ sta $202,x
+ txa
+ clc
+ adc #4
+ tax
+ iny
+ cpy #8
+ bne @jet
  lda age
  cmp #16
  bcs @done
@@ -498,9 +633,15 @@ detail:
  adc #8
  tax
 @done: rts
+jetX: .byte 0,8,24,32,0,8,24,32
+jetY: .byte 0,0,0,0,8,8,8,8
 arc: .byte 6,10,14,17,20,22,23,24,24,23,22,20,17,14,10,6
 ring:
- lda age
+ ; Foam follows the paws, independent of the expanding wake.
+ lda flight
+ bne @end
+ lda tick
+ and #31
  lsr
  tay
  lda ringLo,y
@@ -519,18 +660,18 @@ ring:
  sbc #80
  bcs @positive
  clc
- adc rx
+ adc px
  bcc @skip
  bcs @ok
 @positive:
  clc
- adc rx
+ adc px
  bcs @skip
 @ok:
  sta $203,x
  lda (ptr),y
  clc
- adc ry
+ adc py
  sec
  sbc #41
  cmp #75
@@ -572,41 +713,36 @@ sound:
 @done: rts
 notes: .byte 169,0,126,0,84,0,95,106,126,0,0,142,169,0,0,0
 .byte 190,0,142,0,106,0,126,142,169,0,0,190,213,0,0,0
+firstHalf:
+ .repeat 352,j
+ lda $6100+j
+ sta $2007
+ .endrepeat
+ rts
+secondHalf:
+ .repeat 352,j
+ lda $6260+j
+ sta $2007
+ .endrepeat
+ rts
+prepare:
+ lda wave
+ asl
+ clc
+ adc #$85
+ sta $5115
+ jmp $a000
 compose:
- lda wave
- lsr
- lsr
- lsr
- ora #$80
- sta $5114
- lda wave
- and #7
- asl
- asl
- ora #$80
- sta ptr+1
- lda #0
- sta ptr
- .repeat 4,p
- ldy #0
-: .repeat 16,j
- lda (ptr),y
- sta $300+p*256,y
- iny
- .endrepeat
- .if p=3
- cpy #192
- .endif
- bne :-
- inc ptr+1
- .endrepeat
  lda age
- cmp #52
+ and #$fe
+ cmp #58
  bcs done
  clc
  adc #$84
  sta $5115
  lda rx
+ clc
+ adc #2
  lsr
  lsr
  lsr

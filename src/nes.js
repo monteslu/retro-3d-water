@@ -1,11 +1,18 @@
 import { readFileSync } from 'node:fs';
-import { ocean } from './nes-ocean.js';
-import { crest } from './crest.js';
-import { quantize } from './ridge-tiles.js';
 import { fox } from './fox.js';
+import { ocean } from './nes-ocean.js';
+// A bright leading ridge, the refracted blue face and a weaker trailing lip.
+// Measure across the normal so the wave stays thick near the top of the ellipse.
+function crest(z) {
+  return (
+    2.55 * Math.exp(-((z / 3.35) ** 2)) -
+    1.95 * Math.exp(-(((z + 6.2) / 4.35) ** 2)) +
+    1.38 * Math.exp(-(((z + 12.4) / 3.25) ** 2))
+  );
+}
 
-// Each name table byte is a permanent slot. ExRAM picks a pattern and
-// palette for that slot. Four 256 KiB pages carry consecutive wave phases.
+// The two CIRAM nametables alternate. ExRAM supplies the bank and palette
+// for each tile. All four CHR pages share the same ripple patterns.
 export function makeProject() {
   const chr = Buffer.alloc(1 << 20),
     maps = Buffer.alloc(512 * 1024);
@@ -26,105 +33,127 @@ export function makeProject() {
       put((Math.floor(f / 6) * 64 + bank) * 256 + (j & 255), (x, y) => ink[base + 256 * y + x]);
     }
   }
-  // Learn 36 reusable ripple fragments from every frame of the wake.
-  // Keep the codebook independent of the ocean phase and screen position.
+  // Give every patch along the wave its own tile, deduplicating identical pixels.
   const fronts = [],
     samples = [];
-  for (let n = 0; n < 52; n++) {
-    const r = 7 + n * 2.15,
+  for (let n = 0; n < 58; n += 2) {
+    const r = 6 + n * 2.12,
       rows = [];
     for (let y = -9; y <= 9; y++) {
       const line = [];
       for (let x = -15; x <= 15; x++) {
-        if (Math.abs(Math.hypot(x * 8, y * 14.8) - r) > 21) continue;
+        if (Math.abs(Math.hypot(x * 8, y * 14.8) - r) > 27) continue;
         const t = new Uint8Array(64);
         let energy = 0;
         for (let k = 0; k < 64; k++) {
-          const u = 8 * x + (k % 8) - 3.5,
+          const u = 8 * x + (k % 8) - 1.5,
             v = (8 * y + (k >> 3) - 3.5) * 1.85,
             theta = Math.atan2(v, u);
-          const z =
-            Math.hypot(u, v) -
-            r +
-            1.2 * Math.sin(theta * 5 + n * 0.18) +
-            0.7 * Math.cos(theta * 11 - n * 0.09);
-          const f = crest(z);
-          t[k] = Math.max(0, Math.min(96, Math.round(40 + f * 17)));
+          const z = Math.hypot(u, v) - r + 0.34 * Math.sin(theta * 5 + n * 0.07);
+          const fade = Math.min(1, (58 - n) / 15);
+          const sun = Math.sin(theta);
+          const glint = Math.sin(0.29 * u + v * 0.75 + n * 0.41) + 0.45 * Math.cos(0.37 * u - v * 0.85);
+          const light = 1.06 + 0.28 * sun + 0.18 * glint;
+
+          const f = fade * crest(z / (1 + 0.29 * Math.sin(theta) ** 2));
+          t[k] = Math.max(
+            0,
+            Math.min(96, Math.round(48 + 10 * sun + 5 * glint + f * 25 * (f > 0 ? light : 1 - 0.26 * sun))),
+          );
           energy += Math.abs(f);
         }
-        if (energy > 39) {
+        if (energy > 22) {
           samples.push(t);
           line.push([x, t]);
         }
       }
       rows.push(line);
     }
-    fronts.push(rows);
+    fronts[n] = rows;
   }
-  const codebook = quantize(samples, 36);
-  // Refine the initial split against per-pixel luminance error.
-  for (let iteration = 0; iteration < 7; iteration++) {
-    const totals = codebook.map(() => new Uint32Array(64)),
-      counts = new Uint32Array(36);
-    for (const t of samples) {
-      let best = Infinity;
-      for (let i = 0; i < 36; i++) {
-        let err = 0;
-        for (let j = 0; j < 64 && err < best; j++) err += (t[j] - codebook[i][j]) ** 2;
-        if (err < best) {
-          t.id = i;
-          best = err;
-        }
-      }
-      counts[t.id]++;
-      for (let j = 0; j < 64; j++) totals[t.id][j] += t[j];
+  const patterns = new Map();
+  for (const t of samples) {
+    const pixels = t.map((v, i) =>
+      Math.min(3, Math.max(0, Math.floor(v / 32 + (bayer[(i % 4) + 4 * ((i >> 3) % 4)] + 0.5) / 16))),
+    );
+    const key = pixels.join('');
+    if (!patterns.has(key)) {
+      const id = patterns.size;
+      if (id >= 36 * 256) throw Error('Too many patches');
+      patterns.set(key, id);
+      for (let page = 0; page < 4; page++) put((page * 64 + 28) * 256 + id, (x, y) => pixels[x + 8 * y]);
     }
-    codebook.forEach((c, i) => {
-      if (counts[i]) for (let j = 0; j < 64; j++) c[j] = totals[i][j] / counts[i];
-    });
+    t.id = patterns.get(key);
   }
-  for (let page = 0; page < 4; page++)
-    for (let slot = 0; slot < 256; slot++)
-      codebook.forEach((c, k) =>
-        put((page * 64 + 28 + k) * 256 + slot, (x, y) => {
-          const light = c[x + 8 * y] / 32 + 0.23 * Math.sin((slot % 32) * 2.4 + page + y * 0.52 + x * 0.18);
-          return Math.min(3, Math.max(0, Math.floor(light + (bayer[(y % 4) * 4 + (x % 4)] + 0.5) / 16)));
-        }),
-      );
+  console.log('Wave tiles', patterns.size);
+  // Odd banks restore the two shadow maps between splashes. Unroll the
+  // copies to fit the rest of the rendering work into a single refresh.
+  for (let phase = 0; phase < 24; phase++) {
+    let cursor = (5 + 2 * phase) * 8192;
+    for (let j = 0; j < 960; j++) {
+      maps.set([0xa9, maps[phase * 1024 + j], 0x8d, j & 255, 3 + (j >> 8)], cursor);
+      cursor += 5;
+    }
+    for (let j = 0; j < 256; j++) {
+      maps.set([0xa9, j, 0x8d, j, 0x61, 0x8d, j, 0x62, 0x8d, j, 0x63], cursor);
+      cursor += 11;
+    }
+    maps[cursor] = 0x60;
+  }
   // Generate row programs for the expanding wave. Every frame gets an
   // 8 KiB PRG page with 6502 code and immediate tile selectors.
-  for (let n = 0; n < 52; n++) {
+  for (let n = 0; n < 58; n += 2) {
     let off = (n + 4) * 8192;
     function emit(...ins) {
       for (const v of ins) maps[off++] = v;
     }
     for (let y = -9; y <= 9; y++) {
-      const line = fronts[n][y + 9].map(([x, t]) => [x, 28 + t.id + 64]);
+      const line = fronts[n][y + 9].map(([x, t]) => [x, t.id]);
       if (!line.length) continue;
       // indexed row pointers, clamped to a discard area outside the sea
-      emit(0xbd, 0x00 + 9 + y, 7, 0x85, 9, 0xbd, 0x40 + 9 + y, 7, 0x85, 10);
+      emit(
+        0xbd,
+        0x00 + 9 + y,
+        7,
+        0x85,
+        9,
+        0x85,
+        23,
+        0xbd,
+        0x40 + 9 + y,
+        7,
+        0x85,
+        10,
+        0x18,
+        0x69,
+        0x5d,
+        0x85,
+        24,
+      );
+      let previous = -100;
       for (const [x, tile] of line) {
+        if (x === previous + 1)
+          emit(0xc8); // INY
+        else emit(0xa5, 22, 0x18, 0x69, x + 16, 0xa8);
         emit(
-          0xa4,
-          22,
-          0x98,
-          0x18,
-          0x69,
-          x + 16,
-          0xa8,
           0xc0,
           16,
           0x90,
-          8,
+          12,
           0xc0,
           48,
           0xb0,
-          4,
+          8,
           0xa9,
-          tile,
+          92 + (tile >> 8),
           0x91,
           9,
+          0xa9,
+          tile & 255,
+          0x91,
+          23,
         );
+        previous = x;
       }
     }
     emit(0x60);
@@ -151,8 +180,20 @@ export function makeProject() {
         if (Math.abs(u) > 8 - y * 0.54 || y % 2 === 1) return 0;
         return y > 4 ? 1 : Math.abs(u) < 3 ? 2 : 1;
       });
-    put(34 * 64 + 24 + i, (x, y) => (Math.hypot(x - 4, (y - 4) / 1.32) < 1.9 - i * 0.17 ? 3 : 0));
+    put(34 * 64 + 24 + i, (x, y) => {
+      const d = Math.hypot(x - 3.5, (y - 4) / 1.32);
+      if (d < 2.55 - i * 0.22) return 3;
+      if (((x === 1 && y === 1) || (x === 6 && y === 6)) && i < 6) return 2;
+      return 0;
+    });
   }
+  // Broken streaks below the swimmer narrow and flicker at their tips.
+  for (let i = 0; i < 8; i++)
+    put(34 * 64 + 52 + i, (x, y) => {
+      const center = 3.5 + 1.9 * Math.sin(i * 0.78 + y * 1.3);
+      if (y & 1 || Math.abs(x - center) > 3.3 - y * 0.34) return 0;
+      return y < 3 ? 1 : 2;
+    });
   for (let direction = 0; direction < 3; direction++) {
     const pic = fox(15, 2, direction * 2);
     for (let k = 0; k < 6; k++)
@@ -161,12 +202,30 @@ export function makeProject() {
         (x, y) => pic[24 * (24 + y + 8 * ((k / 3) | 0)) + (k % 3) * 8 + x],
       );
   }
+  // Draw each jet from ballistic droplets, keeping one sprite row clear for
+  // the fox. Capture the rising sheet and its breakup in eight poses.
+  for (let frame = 0; frame < 8; frame++) {
+    const foam = new Uint8Array(32 * 16);
+    for (let j = 0; j < 88; j++) {
+      const side = j & 1 ? -1 : 1;
+      const speed = 1.25 + 0.71 * Math.sin(j * 13.74);
+      const t = Math.max(0, frame + 0.6 - 1.15 * Math.cos(23 * j));
+      const x = Math.round(15.5 + side * (4 + 3 * Math.sin(j * 2.41) + t * speed));
+      const y = Math.round(13 - (2.7 + 1.74 * Math.sin(5.19 * j)) * t + 0.4 * t * t);
+      const size = frame < 4 && j % 3 === 0 ? 1 : 0;
+      for (let v = y - size; v <= y + size; v++)
+        for (let u = x - size; u <= x + size; u++)
+          if (u >= 0 && u < 32 && v >= 0 && v < 16) foam[v * 32 + u] = v > y ? 2 : 3;
+    }
+    for (let i = 0; i < 8; i++)
+      put(35 * 64 + frame * 8 + i, (x, y) => foam[32 * (y + 8 * (i >> 2)) + x + 8 * (i % 4)]);
+  }
   let data = '';
   const ptr = [];
   // Build a sparse ring of sprite tiles. Limit to eight per row including
   // the swimmer, retaining both sides of the wave as it widens.
   for (let i = 0; i < 32; i++) {
-    const r = 6 + i * 0.56,
+    const r = 8 + i * 0.56,
       items = [];
     for (let y = -32; y < 32; y += 8) {
       const row = [];
@@ -180,7 +239,7 @@ export function makeProject() {
             Math.hypot(u, v * 2.17) - r + 0.8 * Math.sin(a * 7 + i * 0.2) + 0.5 * Math.cos(a * 11 - i * 0.14);
           const sun = Math.cos(a * 5 + i * 0.17) + Math.sin(a * 8 + i * 0.11);
           pixels.push(
-            q > -1.5 && q < 1.8 && sun > i / 21 - 1.6
+            q > -1.8 && q < 1.8 && sun > i / 21 - 1.6
               ? sun > 0.05
                 ? 3
                 : 2

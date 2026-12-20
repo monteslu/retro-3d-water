@@ -58,14 +58,14 @@ const sizes = {
 };
 run(
   '-ss',
-  '2.54',
+  id === 'nes' ? '0.62' : '2.54',
   '-t',
   '3.44',
   '-i',
   movie,
   '-filter_complex',
   filter +
-    'fps=20,scale=' +
+    (id === 'nes' ? 'fps=30,scale=' : 'fps=20,scale=') +
     (sizes[id] || 320) +
     ':-1:flags=area,setsar=1,split[a][b];[a]palettegen=max_colors=128:reserve_transparent=0[p];[b][p]paletteuse=dither=none',
   '-an',

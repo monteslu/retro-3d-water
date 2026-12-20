@@ -18,9 +18,11 @@ Hold **B** to dive, release it to surface, or tap **A** to leap. Use the D-pad t
 | --- | --- | --- | --- |
 | ![Rising](screenshots/nes/crest06.png) | ![Foam starts to spread](screenshots/nes/crest20.png) | ![Double crest](screenshots/nes/splash.png) | ![Wave reaches the edge](screenshots/nes/crest47.png) |
 
-The [ocean generator](src/nes-ocean.js) draws 24 phases of the water and reflected sunlight at build time. The [cartridge builder](src/nes.js) breaks 52 stages of an expanding ripple into 8×8 patches and reduces them to 36 reusable shapes. The shapes can fit different parts of the ring as it grows.
+The [ocean generator](src/nes-ocean.js) draws 24 phases of the water and reflected sunlight at build time. The [cartridge builder](src/nes.js) calculates 29 stages of a ripple. It shades the bright crest, blue trough and trailing lip across the whole curve before cutting it into 8×8 tiles. Identical patches share storage. This leaves 2,122 distinct tiles for the wave.
 
-At runtime the [6502 code](src/nes.s) remembers where the splash happened. It uses the MMC5’s extended attributes to choose graphics and colors for each background tile. The surface advances every other frame while the ripple advances every frame. Swimming away, diving again or landing from a jump changes the result. The camera stays fixed. Depth comes from the compressed shape of the wave, the changing water detail and how much of the fox is submerged.
+The [6502 code](src/nes.s) remembers where you splashed. It writes half of the next water tilemap per refresh during extended blanking, then switches between two background maps. MMC5 extended attributes select the graphics bank and palette for each tile. The ocean and ripple update about 30 times per second. The fox moves at about 60 updates per second.
+
+Try jumping sideways and watch the ring expand from the takeoff point. Landing starts a new wave. The camera stays fixed. Depth comes from the flattened shape of the wave, the changing water detail and how much of the fox is submerged.
 
 ## All systems
 
