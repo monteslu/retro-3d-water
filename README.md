@@ -83,7 +83,7 @@ All builds were tested in romdev emulators. Physical hardware and flash cartridg
 
 ### How the ports differ
 
-- The [Atari 2600](src/atari2600.asm) uses the TIA playfield and player graphics. Its splash is a small wake around the fox. The [5200](src/atari5200.s) and [7800](src/atari7800.s) can show much wider rings.
+- The [Atari 2600](src/atari2600.asm) uses the TIA playfield and player graphics. Its splash is a small wake around the fox. Replace older copies with the 128 KiB image. RetroDECK Stella detects 3F automatically. Use romdevtools 0.174.1 or later for playback. The [5200](src/atari5200.s) and [7800](src/atari7800.s) can show much wider rings.
 - [Game Boy](src/gb.js), [Game Gear](src/gg.js) and [MSX](src/msx.js) share a [tile generator](src/water-tiles.js). Each version has its own limits on color, tile storage and how much it can update between frames.
 - The [Master System](src/sms-ocean.js) flips 122 ripple patterns horizontally and vertically to draw curves around the fox. Two palettes shade the near and far sides differently. The large splash lasts 32 updates, just over a second.
 - The [SNES](src/snes.asm) streams one quadrant of the ripple and mirrors it to draw the other three. Hardware color blending lets the ocean show through 63 expanding wave shapes at about 60 updates per second.

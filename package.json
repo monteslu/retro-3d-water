@@ -1,6 +1,6 @@
 {
   "name": "retro-3d-water",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "type": "module",
   "engines": {
@@ -12,7 +12,7 @@
     "gallery": "node scripts/gallery.js"
   },
   "devDependencies": {
-    "romdevtools": "0.174.0"
+    "romdevtools": "0.174.1"
   },
   "license": "MIT"
 }
