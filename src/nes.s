@@ -30,6 +30,9 @@ trailY=31
 echo=32
 echoX=33
 echoY=34
+sink=38
+bodyBank=39
+bodyPage=40
 palette:
 .byte $11,$21,$31,$30, $11,$21,$3c,$30, $11,$0b,$21,$2a, $11,$21,$16,$30
 .byte $11,$0f,$16,$30, $11,$01,$12,$21, $11,$11,$31,$30, $11,$01,$11,$31
@@ -183,6 +186,9 @@ moved:
  and #1
  eor #1
  sta flipped
+: lda sink
+ beq :+
+ dec sink
 : lda flight
  beq grounded
  inc flight
@@ -191,11 +197,15 @@ moved:
  bcc keep
  lda #0
  sta flight
- beq splash
+ lda #24
+ sta sink
+ bne splash
 grounded:
  lda pad
  and #$40
  beq rise
+ lda #0
+ sta sink
  lda dive
  cmp #12
  bcs status
@@ -211,6 +221,8 @@ leap:
  eor pad
  and pad
  bpl status
+ lda #0
+ sta sink
  inc flight
  bne splash
 status:
@@ -252,6 +264,7 @@ render:
  bcc @draw
  lda flight
  ora dive
+ ora sink
  bne @draw
  lda pad
  and #15
@@ -293,8 +306,12 @@ render:
  sta $2001
  lda #0
  sta $2003
+ lda bodyPage
  sta $5130
+ lda bodyBank
  sta $5120
+ lda #0
+ sta $5130
  lda #34
  sta $5122
  lda #35
@@ -337,7 +354,7 @@ second:
  sta $5130
 resume:
  ; Align the PPU restart between visible scanlines.
- .repeat 15
+ .repeat 10
  nop
  .endrepeat
  lda #0
@@ -381,6 +398,7 @@ home:
  lda #0
  sta dive
  sta flight
+ sta sink
  sta direction
 ripple:
  ; Let a mature wave finish behind the next impact.
@@ -409,6 +427,17 @@ ripple:
  sta $400f
  rts
 draw:
+ lda py
+ lsr
+ lsr
+ lsr
+ lsr
+ tay
+ lda sizes,y
+ sta bodyPage
+ ldy sink
+ lda riseBanks,y
+ sta bodyBank
  lda px
  sec
  sbc #12
@@ -437,6 +466,14 @@ draw:
  tax
  lda frames,x
  sta base
+ ldy flight
+ beq :+
+ lda jumpBanks,y
+ sta bodyBank
+ ldx direction
+ lda airborne,x
+ sta base
+:
  lda #0
  sta row
  tax
@@ -485,24 +522,15 @@ draw:
  adc #8
  sta ypos
  inc row
+ lda flight
+ beq :+
  lda row
+ cmp #5
+ beq @done
+ jmp @line
+: lda row
  cmp #3
  bne @line
- lda base
- cmp #160
- bcs @done
- lda flight
- beq @swimming
- lda direction
- asl
- clc
- adc direction
- clc
- adc #160
- sta base
- lda #1
- sta row
- jmp @line
 @swimming:
  lda dive
  beq @done
@@ -530,11 +558,14 @@ draw:
  inx
  inx
 @done: rts
+sizes: .byte 3,3,3,3,3,3,3,2,1,0,0,0,0,0,0,0
+airborne: .byte 1,1,16,16,31
 frames: .byte 1,10,19,28,37,46
 forward: .byte 0,8,16
 reverse: .byte 16,8,0
 detail:
- lda dive
+ lda sink
+ ora dive
  beq :+
  jmp @spray
 :
@@ -663,6 +694,27 @@ detail:
  cpy #8
  bne @jet
  lda age
+ cmp #14
+ bcs :+
+ lsr
+ clc
+ adc #129
+ sta $201,x
+ lda ry
+ sec
+ sbc #7
+ sta $200,x
+ lda rx
+ sec
+ sbc #4
+ sta $203,x
+ lda #2
+ sta $202,x
+ txa
+ clc
+ adc #4
+ tax
+: lda age
  cmp #16
  bcs @done
  tay
@@ -702,6 +754,8 @@ arc: .byte 6,10,14,17,20,22,23,24,24,23,22,20,17,14,10,6
 ring:
  ; Foam follows the paws, independent of the expanding wake.
  lda flight
+ ora dive
+ ora sink
  bne @end
  lda tick
  and #31
@@ -794,6 +848,22 @@ prepare:
  sta $5115
  jmp $a000
 compose:
+ ; Select the current sea brightness map. Per-patch code then combines
+ ; the illuminated bank and palette with the 10-bit ripple shape index.
+ lda wave
+ lsr
+ lsr
+ lsr
+ tax
+ lda lightBanks,x
+ sta $5114
+ lda wave
+ and #7
+ asl
+ asl
+ clc
+ adc #$7d
+ sta 37
  lda echo
  cmp #58
  bcs :+

@@ -20,7 +20,9 @@ Hold **B** to dive, release it to surface, or tap **A** to leap. Use the D-pad t
 | --- | --- | --- | --- |
 | ![Rising](screenshots/nes/crest06.png) | ![Foam starts to spread](screenshots/nes/crest20.png) | ![Double crest](screenshots/nes/splash.png) | ![Wave reaches the edge](screenshots/nes/crest47.png) |
 
-The [ocean generator](src/nes-ocean.js) draws 48 phases of the water and reflected sunlight at build time. Another 24 phases animate the coast, including the gulls and lighthouse beacon. The [cartridge builder](src/nes.js) calculates 29 stages of a ripple. It shades the bright crest, blue trough and trailing lip across the whole curve before cutting it into 8×8 tiles. Identical patches share storage. This leaves 2,195 distinct tiles for the big splash. Another 247 tiles draw the smaller wakes.
+The [ocean generator](src/nes-ocean.js) draws 48 phases of the water and reflected sunlight at build time. Another 24 phases animate the coast, including the gulls and lighthouse beacon. The [cartridge builder](src/nes.js) calculates 29 stages of a ripple. It shades the bright crest, blue trough and trailing lip across the whole curve before cutting it into 8×8 tiles. It groups the 2,442 patches from the splash and smaller wakes into 1,024 shared shapes before dithering them. Each shape has three lighting variants.
+
+The NES chooses a variant for each patch by looking up the average brightness of the ocean tile at that position in the current animation phase. The selected pattern replaces the underlying tile, so the shading follows the reflected sunlight with 8×8 precision. This is our implementation of the idea Benj describes in [his water walkthrough](https://x.com/benjedwards/status/2134049225726185564) around 1:42–2:12. His exact tile format and runtime calculations remain unverified.
 
 The [6502 code](src/nes.s) remembers where you splashed. It writes half of the next water tilemap per refresh during extended blanking, then switches between two background maps. MMC5 extended attributes select the graphics bank and palette for each tile. The ocean and ripple update about 30 times per second. The fox moves at about 60 updates per second.
 
@@ -28,7 +30,11 @@ Swim across the bay and change direction. A fresh wake starts at the fox every 1
 
 ![Two overlapping NES rings during a jump](screenshots/nes/overlap.png)
 
-The camera stays fixed. Depth comes from the flattened shape of the wave, the changing water detail and how much of the fox is submerged.
+| Landing | Breaking the surface | Afloat |
+| --- | --- | --- |
+| ![Splash crown](screenshots/nes/impact.png) | ![Ears rising](screenshots/nes/rising.png) | ![Swimming again](screenshots/nes/afloat.png) |
+
+The camera stays fixed. The fox changes between four sizes as it moves toward the horizon. On landing, the water covers the fox briefly before its ears and face appear again.
 
 ## Game Boy Advance
 

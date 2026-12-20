@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { quantize } from './ridge-tiles.js';
 import { fox } from './fox.js';
 import { ocean } from './nes-ocean.js';
 // A bright leading ridge, the refracted blue face and a weaker trailing lip.
@@ -23,22 +24,33 @@ export function makeProject() {
         for (let p = 0; p < 2; p++) chr[16 * tile + 8 * p + y] |= ((v >> p) & 1) << (7 - x);
       }
   }
+  // Eight 1 KiB lighting maps per free PRG bank. Their offsets line up
+  // with the ExRAM slots so the CPU can use the very same row and column.
+  const lightBanks = [0, 1, 2, 3, 57, 59];
+  const baseMaps = new Uint8Array(12 * 1024);
   const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
   for (let f = 0; f < 48; f++) {
     const { ink, pal } = ocean(f / 48);
     for (let j = 0; j < 960; j++) {
-      // 9..44 sea, 45..53 wake, 54..59 animated coastline. Twelve
+      // 9..43 and 53 sea, 44..51 and 60..63 wake, 54..59 animated coastline. Twelve
       // tilemaps address 48 phases by switching MMC5 CHR pages.
-      const bank = j < 256 ? 54 + (f % 12 >> 1) : 9 + ((j >> 8) - 1) * 12 + (f % 12);
+      let bank = j < 256 ? 54 + (f % 12 >> 1) : 9 + ((j >> 8) - 1) * 12 + (f % 12);
+      if (bank === 44) bank = 53;
       const base = (j % 32) * 8 + (j >> 5) * 2048;
-      if (f < 12) maps[f * 1024 + j] = bank + 64 * pal[j];
-      else if (maps[(f % 12) * 1024 + j] !== bank + 64 * pal[j])
+      if (f < 12) baseMaps[f * 1024 + j] = bank + 64 * pal[j];
+      else if (baseMaps[(f % 12) * 1024 + j] !== bank + 64 * pal[j])
         throw Error('palette changes between CHR pages');
+      if (j >= 256) {
+        let sum = 0;
+        for (let i = 0; i < 64; i++) sum += ink[base + (i >> 3) * 256 + (i & 7)];
+        const variant = sum < 58 ? 44 : sum < 110 ? 48 : 60;
+        maps[lightBanks[f >> 3] * 8192 + (f % 8) * 1024 + j] = variant + 64 * pal[j];
+      }
       if (j < 256 && f % 2) continue;
       put((Math.floor(f / 12) * 64 + bank) * 256 + (j & 255), (x, y) => ink[base + 256 * y + x]);
     }
   }
-  // Give every patch along the wave its own tile, deduplicating identical pixels.
+  // Preserve the signed height profile until the shared library is fitted.
   const fronts = [],
     samples = [];
   for (let n = 0; n < 58; n += 2) {
@@ -119,21 +131,26 @@ export function makeProject() {
     }
     wakes.push(rows);
   }
-  const patterns = new Map();
-  for (const t of samples) {
-    const pixels = t.map((v, i) =>
-      Math.min(3, Math.max(0, Math.floor(v / 32 + (bayer[(i % 4) + 4 * ((i >> 3) % 4)] + 0.5) / 16))),
-    );
-    const key = pixels.join('');
-    if (!patterns.has(key)) {
-      const id = patterns.size < 2304 ? patterns.size : patterns.size + 6 * 256;
-      if (id >= 19 * 256) throw Error('Too many patches');
-      patterns.set(key, id);
-      for (let page = 0; page < 4; page++) put((page * 64 + 45) * 256 + id, (x, y) => pixels[x + 8 * y]);
-    }
-    t.id = patterns.get(key);
+  // Compress continuous wave patches before dithering. All sizes and
+  // both kinds of waves draw from the same shape library.
+  const shapes = quantize(samples, 1024);
+  for (const [id, shape] of shapes.entries()) {
+    for (let page = 0; page < 4; page++)
+      for (const [bank, offset] of [
+        [44, -19],
+        [48, -3],
+        [60, 15],
+      ]) {
+        put((page * 64 + bank) * 256 + id, (x, y) => {
+          const value = shape[x + 8 * y];
+          const drift = 2 * Math.sin(0.6 * x + 0.8 * y + page * 1.57 + id);
+          const level = (value + offset * (1 - 0.48 * Math.min(1, Math.abs(value - 46) / 40)) + drift) / 32;
+          return Math.max(0, Math.min(3, Math.floor(level + (bayer[(y % 4) * 4 + (x % 4)] + 0.5) / 16)));
+        });
+      }
   }
-  console.log('Wave tiles', patterns.size);
+  console.log('Wave patches, shared shapes', samples.length, shapes.length);
+  if (shapes.length !== 1024) throw Error('Wave library budget changed');
   // Odd banks restore the two shadow maps between splashes. Unroll the
   // copies to fit the rest of the rendering work into a single refresh.
   for (let phase = 0; phase < 12; phase++) {
@@ -141,7 +158,7 @@ export function makeProject() {
     // Restore equal bank/palette values together to spare 6502 cycles.
     const byTile = new Map();
     for (let j = 0; j < 960; j++) {
-      const code = maps[phase * 1024 + j];
+      const code = baseMaps[phase * 1024 + j];
       if (!byTile.has(code)) byTile.set(code, []);
       byTile.get(code).push(j);
     }
@@ -182,6 +199,8 @@ export function makeProject() {
         9,
         0x85,
         23,
+        0x85,
+        35,
         0xbd,
         0x40 + 9 + y,
         7,
@@ -192,6 +211,13 @@ export function makeProject() {
         0x5d,
         0x85,
         24,
+        0xa5,
+        10,
+        0x18,
+        0x65,
+        37,
+        0x85,
+        36,
       );
       let previous = -100;
       for (const [x, tile] of line) {
@@ -199,27 +225,19 @@ export function makeProject() {
           emit(0xc8); // INY
         else emit(0xa5, 22, 0x18, 0x69, x + 16, 0xa8);
         // A column can cross at most one edge for a valid swim position.
-        if (x < 0) emit(0xc0, 16, 0x90, 8);
-        if (x > 0) emit(0xc0, 48, 0xb0, 8);
-        emit(0xa9, 109 + (tile >> 8), 0x91, 9, 0xa9, tile & 255, 0x91, 23);
+        if (x < 0) emit(0xc0, 16, 0x90, 10);
+        if (x > 0) emit(0xc0, 48, 0xb0, 10);
+        emit(0xb1, 35, 0x09, tile >> 8, 0x91, 9, 0xa9, tile & 255, 0x91, 23);
         previous = x;
       }
     }
     emit(0x60);
     if (off > (bank + 1) * 8192) throw Error('ring bank overflow');
   }
-  // Six poses in the first 1 KiB sprite page.
-  for (let turn = 0; turn < 3; turn++)
-    for (let pose = 0; pose < 2; pose++) {
-      const pic = fox(15, pose, turn * 2);
-      for (let k = 0; k < 9; k++)
-        put(1 + (turn * 2 + pose) * 9 + k, (x, y) => pic[24 * (y + 8 * Math.floor(k / 3)) + (k % 3) * 8 + x]);
-    }
-  for (let i = 0; i < 8; i++)
-    put(55 + i, (x, y) => (Math.abs(Math.hypot(x - 3.5, y - 3.5) - (1 + (i % 3))) < 0.55 ? 3 : 0));
   // Reserve the last sprite page for paws, a broken reflection and spray.
   for (let i = 0; i < 8; i++) {
     put(34 * 64 + i, (x, y) => {
+      if (i) return y === 7 ? 1 : y === 6 ? 2 : y > 4 - Math.sin(i * 0.45) * 3 + Math.cos(x * 2 + i) ? 3 : 0;
       const d = Math.hypot((x - 3.5) * 0.68, y - 3.5);
       return d < 1.4 ? 3 : d < 2.25 ? 2 : d < 3.1 ? 1 : 0;
     });
@@ -243,14 +261,6 @@ export function makeProject() {
       if (y & 1 || Math.abs(x - center) > 3.3 - y * 0.34) return 0;
       return y < 3 ? 1 : 2;
     });
-  for (let direction = 0; direction < 3; direction++) {
-    const pic = fox(15, 2, direction * 2);
-    for (let k = 0; k < 6; k++)
-      put(
-        34 * 64 + 32 + 6 * direction + k,
-        (x, y) => pic[24 * (24 + y + 8 * ((k / 3) | 0)) + (k % 3) * 8 + x],
-      );
-  }
   // Draw each jet from ballistic droplets, keeping one sprite row clear for
   // the fox. Capture the rising sheet and its breakup in eight poses.
   for (let frame = 0; frame < 8; frame++) {
@@ -266,6 +276,14 @@ export function makeProject() {
         for (let u = x - size; u <= x + size; u++)
           if (u >= 0 && u < 32 && v >= 0 && v < 16) foam[v * 32 + u] = v > y ? 2 : 3;
     }
+    // Thin blue undersides keep the white sheet legible against sun glare.
+    for (let x = 0; x < 32; x++) {
+      const d = Math.abs(x - 15.5);
+      const crown = 13 - Math.round((2 + 4 * Math.abs(Math.sin(x * 0.71))) * Math.sin((frame + 0.4) * 0.41));
+      if (frame < 7 && d < 10 + frame * 0.6)
+        for (let y = crown; y < 15; y++) foam[y * 32 + x] = y === 14 ? 2 : 3;
+      for (let y = 15; y > 0; y--) if (!foam[y * 32 + x] && foam[(y - 1) * 32 + x]) foam[y * 32 + x] = 1;
+    }
     for (let i = 0; i < 8; i++)
       put(35 * 64 + frame * 8 + i, (x, y) => foam[32 * (y + 8 * (i >> 2)) + x + 8 * (i % 4)]);
   }
@@ -273,7 +291,7 @@ export function makeProject() {
   const ptr = [];
   // Build a sparse ring of sprite tiles. Limit to eight per row including
   // the swimmer, retaining both sides of the wave as it widens.
-  for (let i = 0; i < 32; i++) {
+  for (let i = 0; i < 16; i++) {
     const r = 8 + i * 0.56,
       items = [];
     for (let y = -32; y < 32; y += 8) {
@@ -315,6 +333,41 @@ export function makeProject() {
       data += '.byte ' + [x + 80, y + 40, k + 64].join(',') + '\n';
     });
   }
+  // The second half of the sprite banks holds clipped poses for the
+  // instant the fox sinks into a splash, then breaks the surface.
+  // Each 256 KiB CHR page reserves its first 36 KiB for sprites.
+  // Select a body scale independently of the current ocean animation page.
+  for (let page = 0; page < 4; page++) {
+    const size = 15 - page * 3;
+    const shift = Math.round((15 - size) * 0.4);
+    for (let stage = 0; stage < 9; stage++) {
+      const drop = stage * 3;
+      for (let turn = 0; turn < 3; turn++)
+        for (let pose = 0; pose < 2; pose++) {
+          const pic = fox(size, pose, turn * 2);
+          for (let k = 0; k < 9; k++)
+            put(page * 16384 + (17 + stage) * 64 + 1 + (turn * 2 + pose) * 9 + k, (x, y) => {
+              const v = y + 8 * Math.floor(k / 3) - drop + shift;
+              if (v < 0 || drop >= 24) return 0;
+              return pic[24 * v + (k % 3) * 8 + x];
+            });
+        }
+    }
+    for (let i = 0; i < 8; i++)
+      put(page * 16384 + 17 * 64 + 55 + i, (x, y) =>
+        Math.abs(Math.hypot(x - 3.5, y - 3.5) - (1 + (i % 3))) < 0.55 ? 3 : 0,
+      );
+    for (let phase = 0; phase < 3; phase++) {
+      for (let turn = 0; turn < 3; turn++) {
+        const pic = fox(size, phase, turn * 2);
+        for (let k = 0; k < 15; k++)
+          put(page * 16384 + (30 + phase) * 64 + 1 + turn * 15 + k, (x, y) => {
+            const v = 8 * Math.floor(k / 3) + y + shift;
+            return v < 40 ? pic[24 * v + (k % 3) * 8 + x] : 0;
+          });
+      }
+    }
+  }
   const bytes = (name, arr) => name + ': .byte ' + arr.join(',') + '\n';
   const asm =
     `.segment "HEADER"
@@ -326,6 +379,14 @@ export function makeProject() {
 .segment "AUX"
 ` +
     data +
+    bytes(
+      'riseBanks',
+      [17, 18, 19, 20, 21, 22, 23, 23, 24, 24, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 24, 22, 20, 18],
+    ) +
+    bytes(
+      'jumpBanks',
+      Array.from({ length: 39 }, (_, n) => (n < 6 || n >= 33 ? 31 : n < 10 || n >= 26 ? 30 : 32)),
+    ) +
     bytes(
       'ringLo',
       ptr.map((p) => '<' + p),
@@ -345,6 +406,10 @@ export function makeProject() {
     bytes(
       'leaps',
       Array.from({ length: 39 }, (_, i) => Math.round(i * (38 - i) * 0.113)),
+    ) +
+    bytes(
+      'lightBanks',
+      lightBanks.map((n) => n + 128),
     ) +
     bytes(
       'pages',

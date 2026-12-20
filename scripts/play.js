@@ -149,6 +149,12 @@ try {
       await shot('jump');
       await seq(step(20, 'right'), step(1, 'left', 'a'), step(12, 'left'));
       await shot('overlap');
+      await seq(step(32));
+      await shot('impact');
+      await seq(step(13));
+      await shot('rising');
+      await seq(step(10));
+      await shot('afloat');
     }
     const pics = await Promise.all(
       ['surface', 'wake', 'dive', 'splash'].map((x) => readFile(join(out, x + '.png'))),
