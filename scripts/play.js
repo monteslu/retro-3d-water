@@ -36,44 +36,64 @@ const dive = (process.env.DIVE || (platform === 'atari5200' ? 'a' : platform ===
   ',',
 );
 const swim = (
-  platform === 'nes'
+  platform === 'gba'
     ? [
         [20],
-        [28, 'b'],
-        [65],
-        [35, 'right', 'a'],
-        [14, 'right'],
-        [45],
-        [36, 'up', 'left'],
-        [22, 'left', 'b'],
-        [38, 'down', 'left'],
-        [38],
-        [34, 'right', 'a'],
-        [38, 'down'],
-        [20, 'b'],
-        [50],
-        [39, 'left'],
-      ]
-    : [
-        [26],
-        [42, 'right'],
+        [24, 'b'],
+        [60],
         [28, 'up', 'right'],
-        [28, 'up'],
-        [20, 'left'],
-        [32, 'left', ...dive],
-        [21, 'down', ...dive],
-        [24, 'down'],
-        [38, 'left', 'down'],
-        [23, 'down'],
-        [34, 'right'],
-        [28],
-        [30, 'up', 'right'],
-        [29, 'up', ...dive],
-        [16, 'left', ...dive],
-        [34, 'left'],
-        [34, 'down'],
-        [35],
+        [20, 'up', 'left', 'b'],
+        [18, 'left'],
+        [42],
+        [30, 'down', 'left'],
+        [20, 'down', 'b'],
+        [48],
+        [38, 'right'],
+        [18, 'right', 'b'],
+        [26, 'up'],
+        [30],
+        [30, 'left'],
+        [22, 'b'],
+        [50],
       ]
+    : platform === 'nes'
+      ? [
+          [20],
+          [28, 'b'],
+          [65],
+          [35, 'right', 'a'],
+          [14, 'right'],
+          [45],
+          [36, 'up', 'left'],
+          [22, 'left', 'b'],
+          [38, 'down', 'left'],
+          [38],
+          [34, 'right', 'a'],
+          [38, 'down'],
+          [20, 'b'],
+          [50],
+          [39, 'left'],
+        ]
+      : [
+          [26],
+          [42, 'right'],
+          [28, 'up', 'right'],
+          [28, 'up'],
+          [20, 'left'],
+          [32, 'left', ...dive],
+          [21, 'down', ...dive],
+          [24, 'down'],
+          [38, 'left', 'down'],
+          [23, 'down'],
+          [34, 'right'],
+          [28],
+          [30, 'up', 'right'],
+          [29, 'up', ...dive],
+          [16, 'left', ...dive],
+          [34, 'left'],
+          [34, 'down'],
+          [35],
+        ]
 ).map(([frames, ...buttons]) => step(Math.round((frames * info.fps) / 60), ...buttons));
 const shot = (name) => call('frame', { op: 'screenshot', path: join(out, name + '.png') });
 try {
@@ -102,7 +122,7 @@ try {
     await shot('wake');
     await seq(step(30, 'left', ...dive));
     await shot('dive');
-    if (['nes', 'snes'].includes(platform)) {
+    if (['nes', 'snes', 'gba'].includes(platform)) {
       await seq(step(6, 'down'));
       await shot('crest06');
       await seq(step(14, 'down'));
@@ -110,7 +130,7 @@ try {
       await seq(step(15));
     } else await seq(step(20, 'down'), step(15));
     await shot('splash');
-    if (['nes', 'snes'].includes(platform)) {
+    if (['nes', 'snes', 'gba'].includes(platform)) {
       await seq(step(12));
       await shot('crest47');
     }

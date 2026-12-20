@@ -2,7 +2,7 @@
 static volatile unsigned ticks;
 static void blank(void) { ticks++; }
 static u16 *screen;
-static inline void dot(int x, int y, u16 c) {
+static __attribute__((section(".iwram"),long_call)) void dot(int x, int y, u16 c) {
   if ((unsigned)x >= 240 || (unsigned)y >= 160)
     return;
   u16 *p = screen + y * 120 + (x >> 1);
@@ -59,9 +59,11 @@ static void music(int t, int pickup, int hop) {
   }
 }
 #define GLOW
-static inline int water(int x, int y) {
+static inline void blend(int,int,int,int);
+static inline int waterPixel(int x, int y) {
   return (screen[y * 120 + (x >> 1)] >> ((x & 1) * 8)) & 255;
 }
+#define water(x,y) waterPixel(x,y)
 // GAME
 int main(void) {
   irq_init(NULL);
@@ -77,7 +79,8 @@ int main(void) {
     unsigned start = ticks;
     int k = ~REG_KEYS;
     screen = (u16 *)(0x06000000 + page * 0xa000);
-    REG_DMA3SAD = 0x08020000 + phase * 38400;
+    seaFrame = (const u8 *)(0x08020000 + phase * 40960);
+    REG_DMA3SAD = (unsigned)seaFrame;
     REG_DMA3DAD = (unsigned)screen;
     REG_DMA3CNT = 0x84000000 | 9600;
     int dive = k & (KEY_A | KEY_B);

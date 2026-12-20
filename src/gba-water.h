@@ -8,7 +8,7 @@ static inline void blend(int x, int y, int shade, int strength) {
 struct Swim {
   int age, previous, x, y, dir, depth, water, ax, ay;
 };
-#ifndef PLANAR
+#if !defined(PLANAR) && !defined(SWELL)
 // An underwater shadow, a refracted band and a crest on each side.
 static void pulse(int cx, int cy, int age, int echo) {
   if (age < 0 || age >= 28)
@@ -67,6 +67,9 @@ static void pulse(int cx, int cy, int age, int echo) {
   }
 }
 #endif
+#ifdef SWELL
+__attribute__((section(".iwram"),long_call))
+#endif
 static void swim(struct Swim *state, int dx, int dy, int dive,
                  const unsigned char *models) {
   int x = state->x, y = state->y, dir = state->dir, depth = state->depth,
@@ -90,7 +93,12 @@ static void swim(struct Swim *state, int dx, int dy, int dive,
     depth++;
   if (!dive && depth)
     depth--;
-  if (state->age >= 28 || (!dive && state->previous) ||
+#ifdef SWELL
+  if ((state->age >= 32 && (dx || dy)) ||
+#else
+  if (state->age >= 28 ||
+#endif
+      (!dive && state->previous) ||
       (dive && !state->previous)) {
     ax = x;
     ay = y;
@@ -99,13 +107,22 @@ static void swim(struct Swim *state, int dx, int dy, int dive,
   state->previous = !!dive;
   int stage = state->age;
   pulse(ax, ay, stage, 0);
+#ifndef SWELL
   pulse(ax, ay, stage - 3, 1);
   pulse(x, y, (water & 7) >> 1, 0);
+#endif
+#ifdef SWELL
+  if (stage < 32) state->age++;
+#else
   state->age += (SPEED <= 2 ? 1 : 2);
+#endif
   const unsigned char *src =
       models +
       (long)(dir + ((water & 4) ? 8 : 0) + (y > H * 64 / 100 ? 16 : 0)) * 960;
   int bottom = y + 11 + ((water >> 2) & 1) + depth * 3;
+#ifdef SWELL
+  reflection(x,y,water,depth,src,bottom);
+#endif
   for (int j = 0; j < 40; j++) {
     int v = bottom - 39 + j;
     for (int i = 0; i < 24; i++) {
@@ -117,7 +134,12 @@ static void swim(struct Swim *state, int dx, int dy, int dive,
         if (!depth)
           continue;
         u += ((j + water) & 2) ? 1 : -1;
+#ifdef SWELL
+        int sample=waterPixel(u,v);
+        c=(sample+3*(c==1?64:c==14?113:204))>>2;
+#else
         c = c == 1 ? 1 : c == 14 ? 3 : 7;
+#endif
       }
       dot(u, v, c);
     }
@@ -138,6 +160,9 @@ static void swim(struct Swim *state, int dx, int dy, int dive,
       dot(u + 1, v, 7);
     }
   }
+#ifdef SWELL
+  surfaceFX(x,y,water,stage,depth,ax,ay,dx||dy);
+#endif
   water = (water + 1) & 32767;
   state->x = x;
   state->y = y;

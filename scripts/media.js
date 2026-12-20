@@ -58,14 +58,14 @@ const sizes = {
 };
 run(
   '-ss',
-  id === 'nes' ? '0.62' : '2.54',
+  ['nes', 'gba'].includes(id) ? '0.62' : '2.54',
   '-t',
   '3.44',
   '-i',
   movie,
   '-filter_complex',
   filter +
-    (id === 'nes' ? 'fps=30,scale=' : 'fps=20,scale=') +
+    (['nes', 'gba'].includes(id) ? 'fps=30,scale=' : 'fps=20,scale=') +
     (sizes[id] || 320) +
     ':-1:flags=area,setsar=1,split[a][b];[a]palettegen=max_colors=128:reserve_transparent=0[p];[b][p]paletteuse=dither=none',
   '-an',

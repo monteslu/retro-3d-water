@@ -6,7 +6,7 @@ Built and recorded with **[romdev](https://romdev.org/)** · [romdev source](htt
 
 [![NES fox swimming and making waves](previews/nes.gif)](downloads/Water-nes.mp4?raw=1)
 
-[Play the NES ROM](downloads/Water-nes.nes?raw=1) · [Watch the NES video with sound](downloads/Water-nes.mp4?raw=1) · [All systems](#all-systems) · [Build with romdev](#build-with-romdev)
+[Play the NES ROM](downloads/Water-nes.nes?raw=1) · [Watch the NES video with sound](downloads/Water-nes.mp4?raw=1) · [GBA refraction](#game-boy-advance) · [All systems](#all-systems) · [Build with romdev](#build-with-romdev)
 
 [Benj Edwards’ Oblo water demo](https://x.com/benjedwards/status/2133757173880496145) and [his explanation of the ripple effect](https://x.com/benjedwards/status/2134049225726185564) inspired this experiment. We brought the fox from Ridge and wrote our own scenery, wave generators and platform code. See also [Benj’s BX3D project](https://www.bxfoundry.com/bx3d/).
 
@@ -23,6 +23,18 @@ The [ocean generator](src/nes-ocean.js) draws 24 phases of the water and reflect
 The [6502 code](src/nes.s) remembers where you splashed. It writes half of the next water tilemap per refresh during extended blanking, then switches between two background maps. MMC5 extended attributes select the graphics bank and palette for each tile. The ocean and ripple update about 30 times per second. The fox moves at about 60 updates per second.
 
 Try jumping sideways and watch the ring expand from the takeoff point. Landing starts a new wave. The camera stays fixed. Depth comes from the flattened shape of the wave, the changing water detail and how much of the fox is submerged.
+
+## Game Boy Advance
+
+[![The fox rising through the water on Game Boy Advance](previews/gba.gif)](downloads/Water-gba.mp4?raw=1)
+
+[Download the GBA ROM](downloads/Water-gba.gba?raw=1) · [Watch with sound](downloads/Water-gba.mp4?raw=1) · [View the splash sequence](screenshots/gba/)
+
+Swim into the reflection beneath the sun. Hold A or B to dive, then release and swim to one side. Watch the streak of sunlight bend as the crest passes through it. Try the same move near the lighthouse and in the shallows. The far side of each ring compresses toward the horizon.
+
+The [wave generator](src/gba-swell.js) projects a traveling wave onto the water at three distances. It saves 32 stages per distance, recording where to sample the ocean and how much to brighten or darken each pixel. At runtime an [ARM routine](src/gba-lens.s) in the GBA’s fast internal RAM applies those offsets to the current ocean frame. This lets the same wave bend both the surface reflections and the moving pools of light on the seabed.
+
+The 8 MiB cartridge uses Mode 4 and alternates two 240×160 framebuffers. The target is one new image every two display refreshes, about 30 frames per second.
 
 ## All systems
 
@@ -60,7 +72,7 @@ All builds were tested in romdev emulators. Physical hardware and flash cartridg
 - The [Atari 2600](src/atari2600.asm) uses the TIA playfield and player graphics. Its splash is a small wake around the fox. The [5200](src/atari5200.s) and [7800](src/atari7800.s) can show much wider rings.
 - [Game Boy](src/gb.js), [Game Gear](src/gg.js), [Master System](src/sms.js) and [MSX](src/msx.js) share a [tile generator](src/water-tiles.js). Each version has its own limits on color, tile storage and how much it can update between frames.
 - The [SNES](src/snes.asm) gives the spreading crest its own background layer. The [Genesis](src/genesis.c) assembles the wave from mirrored pieces.
-- The [GBA](src/gba-water.js) and [color Macintosh](src/maccolor.js) have room for more shades of blue and finer refraction. Compare the same scene on the [monochrome Mac](src/mac.js).
+- The [color Macintosh](src/maccolor.js) shares its ocean lighting with the GBA. Compare the same scene on the [monochrome Mac](src/mac.js).
 
 ## Build with romdev
 

@@ -64,6 +64,9 @@ function coast(x, y) {
   if (y > 48 - 7 * cos(x * 0.042) - 3 * sin(x * 0.13) - abs(sin(x * 0.32)) && y < 54) c = 5;
   if (y > 52 - 3 * cos(x * 0.074) - 2 * sin(x * 0.14) && y < 54) c = 3;
   if (y >= 53) c = y === 53 ? 7 : 3;
+  return foreground(x,y,c);
+}
+export function foreground(x,y,c=-1){
   if (x < 89 && y > 60) return c;
   if (x < 81) {
     const u = abs(x - 42);
