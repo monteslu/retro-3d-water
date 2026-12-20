@@ -79,7 +79,7 @@ static void music(u16 tick, u16 fx, u16 hop) {
     note(5, 55);
   Z80_releaseBus();
 }
-// 2 water pages of 480 patterns, 320 permanent sky patterns.
+// 2 water pages of 150 patterns, 660 shared shapes and 320 sky patterns.
 // Keep the display on the completed page while the VDP fetches the next.
 static void show(u16 page) {
   volatile u16 *v = (volatile u16 *)0xc00004;
@@ -88,16 +88,12 @@ static void show(u16 page) {
 }
 static void moveWater(u16 frame, u16 step) {
   const u8 *p = world + ((u32)frame << 15);
-  if (step < 5) {
-    // On every other VBlank mirrored ripple tiles are already resident.
-    // Reserve 2720 bytes on even frames for changing the ripple pattern.
-    static const u16 start[] = {0, 2112, 6624, 8736, 13248};
-    u16 offset = start[step];
-    DMA_doDma(DMA_VRAM, (void *)(p + offset), offset + (frame & 1) * 15360,
-              step & 1 ? 2256 : 1056, 2);
-  } else {
-    DMA_doDma(DMA_VRAM, (void *)(p + 15360), frame & 1 ? 0xe000 : 0xc000, 1792,
-              2);
+  // Stream half of the next 150 patterns on each refresh. On the second
+  // refresh, one contiguous DMA avoids setting up 20 separate row transfers.
+  u16 offset = step * 2400;
+  DMA_doDma(DMA_VRAM, (void *)(p + offset), offset + (frame & 1) * 4800,1200,2);
+  if (step) {
+    DMA_doDma(DMA_VRAM, (void *)(p+16384), (frame&1?0xe400:0xc400),1280,2);
     show(frame & 1);
   }
 }
@@ -111,10 +107,14 @@ int main(bool hard) {
   VDP_setBGAAddress(0xc000);
   VDP_setBGBAddress(0xc000);
   VDP_setEnable(FALSE);
-  PAL_setColors(0, (const u16 *)actors, 16, CPU);
-  DMA_doDma(DMA_VRAM, (void *)(actors + 32), 30720, 5120, 2);
-  for (int j = 0; j < 6; j++)
+  PAL_setColors(0, (const u16 *)actors, 64, CPU);
+  DMA_doDma(DMA_VRAM, (void *)(actors + 128), 30720, 5120, 2);
+  DMA_doDma(DMA_VRAM, (void *)(actors + 34944), 9600, 10560, 2);
+  DMA_doDma(DMA_VRAM, (void *)(actors + 56064), 40960, 2048, 2);
+  for (int j = 0; j < 2; j++)
     moveWater(0, j);
+  DMA_doDma(DMA_VRAM, (void *)(world+15360), 0xc000,512,2);
+  DMA_doDma(DMA_VRAM, (void *)(world+15360), 0xe000,512,2);
   JOY_init();
   fmInit();
   VDP_setEnable(TRUE);
@@ -145,7 +145,7 @@ int main(bool hard) {
       dive++;
     if (!under && dive)
       dive--;
-    if (under != was || age >= 56) {
+    if (under != was || (age >= 63 && (dx || dy))) {
       ax = x;
       ay = y;
       age = 0;
@@ -158,8 +158,16 @@ int main(bool hard) {
       for (int i = 0; i < 3; i++)
         sprite(x - 12 + i * 8, y - 30 + 8 * j + ((tick >> 3) & 1) + dive * 2,
                j * 3 + i);
-    const u8 *data = actors + 10272UL + 64UL * 384 + (age >> 1) * 3072UL;
-    age++;
+    if(dive<4){
+      u16 *p = sat + (num << 2);
+      *p++ = y + 124;
+      *p++ = 0xd00 | (++num);
+      *p++ = 0xa000 | (1280+8*((tick>>2)&15));
+      *p = x+112;
+    }
+    u16 band = ay < 139 ? 0 : ay < 167 ? 1 : 2;
+    const u8 *data = actors + 60160UL + (32*band+(age >> 1)) * 3072UL;
+    if(age<63) age++;
     for (int q = 0; q < 4; q++) {
       u16 tile = 1420;
       for (int row = 0; row < 2; row++)
@@ -171,7 +179,7 @@ int main(bool hard) {
             u16 *p = sat + (num << 2);
             *p++ = yy + 128;
             *p++ = (col == 3 ? 0x600 : 0xe00) | (++num);
-            *p++ = 0x8000 | (q << 11) | tile;
+            *p++ = (q & 2 ? 0xe000 : 0xc000) | (q << 11) | tile;
             *p++ = xx + 128;
           }
           tile += col == 3 ? 6 : 12;
@@ -181,22 +189,28 @@ int main(bool hard) {
       int v = (tick + 7 * j) & 31;
       if (dive)
         sprite(x - 12 + 6 * j, y - v, 96);
-      else if (v < 15)
+      else if ((dx || dy || age < 12) && v < 15)
         sprite(x - 4 + ((j & 1) ? 1 : -1) * (10 + v),
                y - 4 - ((v * (15 - v)) >> 3), 96);
+    }
+    if(age<18)for(int j=0;j<3;j++){
+      int dt=age-(j&3);
+      if(dt<0)continue;
+      int ux=4+((dt*(j+3))>>2), uy=(dt*(17-j-dt))>>2;
+      sprite(ax-4+((j&1)?ux:-ux),ay-4-uy,96);
     }
     sat[num * 4 - 3] = 0;
     music(tick++, 0, dive == 1 ? 32 : 0);
     VDP_waitVSync();
-    DMA_doDma(DMA_VRAM, (void *)(actors + 10272UL + pose * 384UL), 45056, 192,
+    DMA_doDma(DMA_VRAM, (void *)(actors + 10368UL + pose * 384UL), 45056, 192,
               2);
     if (!(phase & 1))
       DMA_doDma(DMA_VRAM, (void *)(data), 45440, 1360, 2);
     DMA_doDma(DMA_VRAM, sat, 0xf800, num * 4, 2);
     moveWater(view, phase++);
-    if (phase == 6) {
+    if (phase == 2) {
       phase = 0;
-      view = (view + 1) & 31;
+      if (++view == 48) view = 0;
     }
   }
 }

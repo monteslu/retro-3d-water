@@ -22,7 +22,7 @@ old=20
 tone=21
 screen=25
 palette:
-.byte $11,$21,$31,$30, $11,$21,$3c,$30, $11,$01,$1a,$2a, $11,$0f,$16,$30
+.byte $11,$21,$31,$30, $11,$21,$3c,$30, $11,$0b,$21,$2a, $11,$21,$16,$30
 .byte $11,$0f,$16,$30, $11,$01,$12,$21, $11,$11,$31,$30, $11,$01,$11,$31
 reset:
  sei
@@ -311,7 +311,7 @@ resume:
  bne :+
  inc wave
  lda wave
- cmp #24
+ cmp #48
  bcc prepared
  lda #0
  sta wave
@@ -726,10 +726,8 @@ secondHalf:
  .endrepeat
  rts
 prepare:
- lda wave
- asl
- clc
- adc #$85
+ ldx wave
+ lda prepareBank,x
  sta $5115
  jmp $a000
 compose:

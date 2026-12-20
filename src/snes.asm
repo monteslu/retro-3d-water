@@ -29,9 +29,12 @@ reset:
  sta $2107
  lda #$79
  sta $2108
- stz $212d
- stz $2130
- stz $2131
+ lda #$01
+ sta $212d
+ lda #$02
+ sta $2130
+ lda #$42
+ sta $2131
  stz $2133
  lda #$13
  sta $212c
@@ -43,7 +46,7 @@ pal:
  lda colors,x
  sta $2122
  inx
- cpx #$0020
+ cpx #$00a0
  bne pal
  lda #$80
  sta $2121
@@ -71,6 +74,10 @@ objpal:
  sta $4304
  lda #$01
  sta $420b
+ lda #$00
+ ldy #$7000
+ ldx #$0200
+ jsr map
  jsr UploadTune
  ldx #$021f
 clear:
@@ -182,13 +189,18 @@ loop:
  lda $03
  lsr
  and #$3f
- ldy #$7000
- ldx #$0700
+ ldy #$7100
+ ldx #$0500
  jsr map
  lda $06
  ora #$40
  ldy #$7800
  ldx #$0480
+ jsr map
+ lda $06
+ ora #$80
+ ldy #$4010
+ ldx #$0800
  jsr map
  stz $2102
  stz $2103
@@ -238,6 +250,10 @@ map:
  asl
  asl
  ora #$80
+ cpx #$0500
+ bne .ready
+ ora #$02
+.ready:
  sta $4303
  stz $4302
  lda #$01
@@ -287,6 +303,7 @@ draw:
  lda $04
  beq .out
  lda $14
+ and #$3f
  ora #$80
  sta $14
 .out:
@@ -322,7 +339,102 @@ draw:
  sta $13
  dec $15
  bne .row
+ ; Broken reflection follows the swimmer. Other droplets stay at impact.
+ lda $04
+ bne .noReflection
+ lda $00
+ sec
+ sbc #$08
+ sta $0200,x
+ clc
+ adc #$08
+ sta $0204,x
+ lda $01
+ clc
+ adc #$06
+ sta $0201,x
+ sta $0205,x
+ lda $03
+ lsr
+ and #$0e
+ clc
+ adc #$c8
+ sta $0202,x
+ inc
+ sta $0206,x
+ lda #$30
+ sta $0203,x
+ sta $0207,x
+ bra .glints
+.noReflection:
+ lda #$f0
+ sta $0201,x
+ sta $0205,x
+.glints:
+ ldx #$0048
+ rep #$20
+ lda $06
+ and #$003f
+ asl
+ tay
+ lda glintOffset,y
+ tay
+ sep #$20
+.next:
+ iny
+ iny
+ lda glintPoints,y
+ sta $17
+ dey
+ dey
+ lda $17
+ beq .clear
+ sta $0202,x
+ lda glintPoints,y
+ bmi .left
+ clc
+ adc $08
+ bcs .skip
+ bra .show
+.left:
+ clc
+ adc $08
+ bcc .skip
+.show:
+ sta $0200,x
+ iny
+ lda glintPoints,y
+ dey
+ clc
+ adc $0a
+ cmp #$40
+ bcc .skip
+ cmp #$df
+ bcs .skip
+ sta $0201,x
+ lda #$30
+ sta $0203,x
+ inx
+ inx
+ inx
+ inx
+.skip:
+ iny
+ iny
+ iny
+ bra .next
+.clear:
+ lda #$f0
+.hide:
+ sta $0201,x
+ inx
+ inx
+ inx
+ inx
+ cpx #$00d0
+ bcc .hide
  rts
+
 UploadTune:
         ldy #$0000
 .ready:

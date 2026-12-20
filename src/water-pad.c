@@ -23,7 +23,11 @@ void swim(u8 pad){
  if((pad&2)&&y<YMAX){y++;face=0;}
  if((pad&4)&&x>XMIN){x-=2;face=3;}
  if((pad&8)&&x<XMAX){x+=2;face=1;}
+#ifdef FLIP_STAMPS
+ if(dive!=d||++age>=(surface?32:24)){
+#else
  if(dive!=d||++age>=24){
+#endif
    surface=dive&&!d;
    rx=x>>3;ry=y>>3;age=0;
  }
@@ -85,6 +89,12 @@ void compose(void){
  ld a,(hl)
  ld (de),a
  inc de
+#ifdef FLIP_STAMPS
+ inc hl
+ ld a,(hl)
+ ld (de),a
+ jr 006$
+#else
  ld a,d
  cp #0xc8
  ld a,#1
@@ -92,6 +102,7 @@ void compose(void){
  ld a,#9
 003$:
  ld (de),a
+#endif
 #else
  rrca
  rrca
@@ -111,6 +122,10 @@ void compose(void){
 004$:
  inc hl
 005$:
+#ifdef FLIP_STAMPS
+ inc hl
+006$:
+#endif
  inc hl
  djnz 002$
  __endasm;

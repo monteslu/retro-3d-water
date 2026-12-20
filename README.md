@@ -2,6 +2,8 @@
 
 **One fox, nineteen systems, twenty playable builds.** Swim out from the lighthouse, dive under the waves and surface in the sun. Keep swimming and watch the ripple spread from the spot you left behind.
 
+[**Download all 20 builds**](https://github.com/monteslu/retro-3d-water/releases/latest/download/Water-builds.zip) · [All videos](https://github.com/monteslu/retro-3d-water/releases/latest/download/Water-videos.zip) · [GitHub Releases](https://github.com/monteslu/retro-3d-water/releases)
+
 Built and recorded with **[romdev](https://romdev.org/)** · [romdev source](https://github.com/monteslu/romdev) · [Discord](https://discord.gg/y7fBeNWBrX) · [Ridge](https://github.com/monteslu/retro-3d-ridge)
 
 [![NES fox swimming and making waves](previews/nes.gif)](downloads/Water-nes.mp4?raw=1)
@@ -18,7 +20,7 @@ Hold **B** to dive, release it to surface, or tap **A** to leap. Use the D-pad t
 | --- | --- | --- | --- |
 | ![Rising](screenshots/nes/crest06.png) | ![Foam starts to spread](screenshots/nes/crest20.png) | ![Double crest](screenshots/nes/splash.png) | ![Wave reaches the edge](screenshots/nes/crest47.png) |
 
-The [ocean generator](src/nes-ocean.js) draws 24 phases of the water and reflected sunlight at build time. The [cartridge builder](src/nes.js) calculates 29 stages of a ripple. It shades the bright crest, blue trough and trailing lip across the whole curve before cutting it into 8×8 tiles. Identical patches share storage. This leaves 2,122 distinct tiles for the wave.
+The [ocean generator](src/nes-ocean.js) draws 48 phases of the water and reflected sunlight at build time. Another 24 phases animate the coast, including the gulls and lighthouse beacon. The [cartridge builder](src/nes.js) calculates 29 stages of a ripple. It shades the bright crest, blue trough and trailing lip across the whole curve before cutting it into 8×8 tiles. Identical patches share storage. This leaves 2,195 distinct tiles for the wave.
 
 The [6502 code](src/nes.s) remembers where you splashed. It writes half of the next water tilemap per refresh during extended blanking, then switches between two background maps. MMC5 extended attributes select the graphics bank and palette for each tile. The ocean and ripple update about 30 times per second. The fox moves at about 60 updates per second.
 
@@ -70,8 +72,10 @@ All builds were tested in romdev emulators. Physical hardware and flash cartridg
 ### How the ports differ
 
 - The [Atari 2600](src/atari2600.asm) uses the TIA playfield and player graphics. Its splash is a small wake around the fox. The [5200](src/atari5200.s) and [7800](src/atari7800.s) can show much wider rings.
-- [Game Boy](src/gb.js), [Game Gear](src/gg.js), [Master System](src/sms.js) and [MSX](src/msx.js) share a [tile generator](src/water-tiles.js). Each version has its own limits on color, tile storage and how much it can update between frames.
-- The [SNES](src/snes.asm) gives the spreading crest its own background layer. The [Genesis](src/genesis.c) assembles the wave from mirrored pieces.
+- [Game Boy](src/gb.js), [Game Gear](src/gg.js) and [MSX](src/msx.js) share a [tile generator](src/water-tiles.js). Each version has its own limits on color, tile storage and how much it can update between frames.
+- The [Master System](src/sms-ocean.js) flips 122 ripple patterns horizontally and vertically to draw curves around the fox. Two palettes shade the near and far sides differently. The large splash lasts 32 updates, just over a second.
+- The [SNES](src/snes.asm) streams one quadrant of the ripple and mirrors it to draw the other three. Hardware color blending lets the ocean show through 63 expanding wave shapes at about 60 updates per second.
+- The [Genesis](src/genesis.c) keeps 660 tile patterns resident and streams 150 more across two refreshes. The ocean cycles through 48 phases at about 30 updates per second. The ripple changes size with distance from the camera.
 - The [color Macintosh](src/maccolor.js) shares its ocean lighting with the GBA. Compare the same scene on the [monochrome Mac](src/mac.js).
 
 ## Build with romdev

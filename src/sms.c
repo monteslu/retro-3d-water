@@ -11,6 +11,9 @@ volatile __at (0xffff) u8 page;
 #define YMIN (GEAR?85:88)
 #define YMAX (GEAR?161:183)
 #define BANK page
+#if !GEAR
+#define FLIP_STAMPS
+#endif
 /*PAD*/
 static const u8 regs[]={6,128,253,255,255,255,255,0,0,0,255};
 static void reg(u8 r,u8 v){ctrl=v;ctrl=128|r;}
@@ -36,14 +39,24 @@ static void tone(u8 channel,u16 n,u8 volume){
  sound=channel|(n&15);sound=n>>4;sound=channel|16|volume;
 }
 volatile __at (0xc01a) u8 pulse;
+#if !GEAR
+static const u8 shineX[]={165,181,151,176,158,172};
+static const u8 shineY[]={64,111,81,102,91,74};
+#endif
 void main(void){
  u8 i,j;
  __asm di __endasm;
  for(i=0;i<11;i++)reg(i,regs[i]);
  ctrl=0;ctrl=192;
  for(i=0;i<sizeof colors;i++)data=colors[i];
- page=51;dest(0);
+ page=GEAR?51:59;dest(0);
  for(i=0;i<189;i++)block((const u8*)0x8000+64*i);
+#if !GEAR
+ dest(0x3600);
+ for(i=0;i<8;i++)block((const u8*)0xb600+64*i);
+ dest(0x3e00);
+ for(i=0;i<4;i++)block((const u8*)0xbe00+64*i);
+#endif
  page=2;
  for(j=0;j<2;j++){
   dest(12288+j*2048);
@@ -61,9 +74,28 @@ void main(void){
   for(i=0;i<3;i++)block(fox+step*192+i*64);
   dest(0x3f00);
   for(i=0;i<6;i++)data=y-22+(i>>1)*8;
+#if !GEAR
+  if(!dive){data=y+1;data=y+1;}
+  if(age<8){
+    static const u8 arc[]={8,14,18,20,20,17,12,6};
+    data=y-arc[age];data=y-arc[age]+3;
+  }
+  data=shineY[tick>>3];
+#endif
   data=208;
   dest(0x3f80);
   for(i=0;i<6;i++){data=x-8+(i&1)*8;data=122+i;}
+#if !GEAR
+  if(!dive){
+    j=176+((tick>>2)%6)*2;
+    data=x-8;data=j;data=x;data=j+1;
+  }
+  if(age<8){
+    j=188+(age>>1);
+    data=(x<18?18:x)-10-age;data=j;data=(x>236?236:x)+3+age;data=j;
+  }
+  data=shineX[tick>>3];data=240+(tick&7);
+#endif
   reg(2,flip?255:253);reg(1,192);
   j=pulse>>3;
   if(!(pulse&7)){tone(128,lead[j],lead[j]?5:15);tone(160,bass[j>>3],6);}

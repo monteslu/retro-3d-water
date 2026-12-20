@@ -36,7 +36,7 @@ const dive = (process.env.DIVE || (platform === 'atari5200' ? 'a' : platform ===
   ',',
 );
 const swim = (
-  platform === 'gba'
+  ['gba', 'sms'].includes(platform)
     ? [
         [20],
         [24, 'b'],
@@ -122,7 +122,7 @@ try {
     await shot('wake');
     await seq(step(30, 'left', ...dive));
     await shot('dive');
-    if (['nes', 'snes', 'gba'].includes(platform)) {
+    if (['nes', 'snes', 'gba', 'sms'].includes(platform)) {
       await seq(step(6, 'down'));
       await shot('crest06');
       await seq(step(14, 'down'));
@@ -130,7 +130,7 @@ try {
       await seq(step(15));
     } else await seq(step(20, 'down'), step(15));
     await shot('splash');
-    if (['nes', 'snes', 'gba'].includes(platform)) {
+    if (['nes', 'snes', 'gba', 'sms'].includes(platform)) {
       await seq(step(12));
       await shot('crest47');
     }

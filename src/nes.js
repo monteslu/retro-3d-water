@@ -7,7 +7,7 @@ function crest(z) {
   return (
     2.55 * Math.exp(-((z / 3.35) ** 2)) -
     1.95 * Math.exp(-(((z + 6.2) / 4.35) ** 2)) +
-    1.38 * Math.exp(-(((z + 12.4) / 3.25) ** 2))
+    1.55 * Math.exp(-(((z + 12.4) / 3.68) ** 2))
   );
 }
 
@@ -24,13 +24,18 @@ export function makeProject() {
       }
   }
   const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-  for (let f = 0; f < 24; f++) {
-    const { ink, pal } = ocean(f / 24);
+  for (let f = 0; f < 48; f++) {
+    const { ink, pal } = ocean(f / 48);
     for (let j = 0; j < 960; j++) {
-      const bank = j < 256 ? 9 : 10 + ((j >> 8) - 1) * 6 + (f % 6);
+      // 9..44 sea, 45..53 wake, 54..59 animated coastline. Twelve
+      // tilemaps address 48 phases by switching MMC5 CHR pages.
+      const bank = j < 256 ? 54 + (f % 12 >> 1) : 9 + ((j >> 8) - 1) * 12 + (f % 12);
       const base = (j % 32) * 8 + (j >> 5) * 2048;
-      maps[f * 1024 + j] = bank + 64 * pal[j];
-      put((Math.floor(f / 6) * 64 + bank) * 256 + (j & 255), (x, y) => ink[base + 256 * y + x]);
+      if (f < 12) maps[f * 1024 + j] = bank + 64 * pal[j];
+      else if (maps[(f % 12) * 1024 + j] !== bank + 64 * pal[j])
+        throw Error('palette changes between CHR pages');
+      if (j < 256 && f % 2) continue;
+      put((Math.floor(f / 12) * 64 + bank) * 256 + (j & 255), (x, y) => ink[base + 256 * y + x]);
     }
   }
   // Give every patch along the wave its own tile, deduplicating identical pixels.
@@ -42,23 +47,33 @@ export function makeProject() {
     for (let y = -9; y <= 9; y++) {
       const line = [];
       for (let x = -15; x <= 15; x++) {
-        if (Math.abs(Math.hypot(x * 8, y * 14.8) - r) > 27) continue;
+        if (Math.abs(Math.hypot(x * 8, y * 14.8) - r) > 38) continue;
         const t = new Uint8Array(64);
         let energy = 0;
         for (let k = 0; k < 64; k++) {
           const u = 8 * x + (k % 8) - 1.5,
-            v = (8 * y + (k >> 3) - 3.5) * 1.85,
+            v = (8 * y + (k >> 3) - 3.5) * 1.93,
             theta = Math.atan2(v, u);
-          const z = Math.hypot(u, v) - r + 0.34 * Math.sin(theta * 5 + n * 0.07);
+          // Near edges fan out and the far rim recedes toward the horizon.
+          const angle = Math.sin(theta);
+          const radius = Math.hypot(u, v) / (1 + v * 0.00085);
+          const z =
+            radius -
+            r +
+            0.29 * Math.sin(theta * 5 + n * 0.07) +
+            0.18 * Math.cos(theta * 9 + v * 0.087 - n * 0.112);
           const fade = Math.min(1, (58 - n) / 15);
-          const sun = Math.sin(theta);
+          const sun = angle - 0.31 * Math.cos(theta);
           const glint = Math.sin(0.29 * u + v * 0.75 + n * 0.41) + 0.45 * Math.cos(0.37 * u - v * 0.85);
-          const light = 1.06 + 0.28 * sun + 0.18 * glint;
+          const light = 0.94 + 0.39 * sun + 0.23 * glint;
 
-          const f = fade * crest(z / (1 + 0.29 * Math.sin(theta) ** 2));
+          const f = fade * crest(z / (1 + 0.39 * angle ** 2));
           t[k] = Math.max(
             0,
-            Math.min(96, Math.round(48 + 10 * sun + 5 * glint + f * 25 * (f > 0 ? light : 1 - 0.26 * sun))),
+            Math.min(
+              96,
+              Math.round(45 + 12 * angle + 7 * glint + f * 25 * (f > 0 ? light : 0.99 - 0.31 * sun)),
+            ),
           );
           energy += Math.abs(f);
         }
@@ -79,16 +94,16 @@ export function makeProject() {
     const key = pixels.join('');
     if (!patterns.has(key)) {
       const id = patterns.size;
-      if (id >= 36 * 256) throw Error('Too many patches');
+      if (id >= 9 * 256) throw Error('Too many patches');
       patterns.set(key, id);
-      for (let page = 0; page < 4; page++) put((page * 64 + 28) * 256 + id, (x, y) => pixels[x + 8 * y]);
+      for (let page = 0; page < 4; page++) put((page * 64 + 45) * 256 + id, (x, y) => pixels[x + 8 * y]);
     }
     t.id = patterns.get(key);
   }
   console.log('Wave tiles', patterns.size);
   // Odd banks restore the two shadow maps between splashes. Unroll the
   // copies to fit the rest of the rendering work into a single refresh.
-  for (let phase = 0; phase < 24; phase++) {
+  for (let phase = 0; phase < 12; phase++) {
     let cursor = (5 + 2 * phase) * 8192;
     for (let j = 0; j < 960; j++) {
       maps.set([0xa9, maps[phase * 1024 + j], 0x8d, j & 255, 3 + (j >> 8)], cursor);
@@ -145,7 +160,7 @@ export function makeProject() {
           0xb0,
           8,
           0xa9,
-          92 + (tile >> 8),
+          109 + (tile >> 8),
           0x91,
           9,
           0xa9,
@@ -206,13 +221,13 @@ export function makeProject() {
   // the fox. Capture the rising sheet and its breakup in eight poses.
   for (let frame = 0; frame < 8; frame++) {
     const foam = new Uint8Array(32 * 16);
-    for (let j = 0; j < 88; j++) {
+    for (let j = 0; j < 124; j++) {
       const side = j & 1 ? -1 : 1;
-      const speed = 1.25 + 0.71 * Math.sin(j * 13.74);
+      const speed = 1.51 + 0.75 * Math.sin(j * 13.74);
       const t = Math.max(0, frame + 0.6 - 1.15 * Math.cos(23 * j));
       const x = Math.round(15.5 + side * (4 + 3 * Math.sin(j * 2.41) + t * speed));
-      const y = Math.round(13 - (2.7 + 1.74 * Math.sin(5.19 * j)) * t + 0.4 * t * t);
-      const size = frame < 4 && j % 3 === 0 ? 1 : 0;
+      const y = Math.round(13 - (2.97 + 1.77 * Math.sin(5.19 * j)) * t + 0.4 * t * t);
+      const size = frame < 5 && j % 3 === 0 ? 1 : 0;
       for (let v = y - size; v <= y + size; v++)
         for (let u = x - size; u <= x + size; u++)
           if (u >= 0 && u < 32 && v >= 0 && v < 16) foam[v * 32 + u] = v > y ? 2 : 3;
@@ -299,7 +314,11 @@ export function makeProject() {
     ) +
     bytes(
       'pages',
-      Array.from({ length: 24 }, (_, i) => (i / 6) | 0),
+      Array.from({ length: 48 }, (_, i) => (i / 12) | 0),
+    ) +
+    bytes(
+      'prepareBank',
+      Array.from({ length: 48 }, (_, i) => 0x85 + 2 * (i % 12)),
     ) +
     readFileSync(new URL('nes.s', import.meta.url), 'utf8');
   const cfg = `MEMORY {
