@@ -1,0 +1,80 @@
+# Water
+
+**One fox, nineteen systems, twenty playable builds.** Swim out from the lighthouse, dive under the waves and surface in the sun. Keep swimming and watch the ripple spread from the spot you left behind.
+
+Built and recorded with **[romdev](https://romdev.org/)** · [romdev source](https://github.com/monteslu/romdev) · [Discord](https://discord.gg/y7fBeNWBrX) · [Ridge](https://github.com/monteslu/retro-3d-ridge)
+
+[![NES fox swimming and making waves](previews/nes.gif)](downloads/Water-nes.mp4?raw=1)
+
+[Play the NES ROM](downloads/Water-nes.nes?raw=1) · [Watch the NES video with sound](downloads/Water-nes.mp4?raw=1) · [All systems](#all-systems) · [Build with romdev](#build-with-romdev)
+
+[Benj Edwards’ Oblo water demo](https://x.com/benjedwards/status/2133757173880496145) and [his explanation of the ripple effect](https://x.com/benjedwards/status/2134049225726185564) inspired this experiment. We brought the fox from Ridge and wrote our own scenery, wave generators and platform code. See also [Benj’s BX3D project](https://www.bxfoundry.com/bx3d/).
+
+## One splash on the NES
+
+Hold **B** to dive, release it to surface, or tap **A** to leap. Use the D-pad to swim and Start to return to the center. These are emulator frames counted from the release of B.
+
+| 6 frames | 20 frames | 35 frames | 47 frames |
+| --- | --- | --- | --- |
+| ![Rising](screenshots/nes/crest06.png) | ![Foam starts to spread](screenshots/nes/crest20.png) | ![Double crest](screenshots/nes/splash.png) | ![Wave reaches the edge](screenshots/nes/crest47.png) |
+
+The [ocean generator](src/nes-ocean.js) draws 24 phases of the water and reflected sunlight at build time. The [cartridge builder](src/nes.js) breaks 52 stages of an expanding ripple into 8×8 patches and reduces them to 36 reusable shapes. The shapes can fit different parts of the ring as it grows.
+
+At runtime the [6502 code](src/nes.s) remembers where the splash happened. It uses the MMC5’s extended attributes to choose graphics and colors for each background tile. The surface advances every other frame while the ripple advances every frame. Swimming away, diving again or landing from a jump changes the result. The camera stays fixed. Depth comes from the compressed shape of the wave, the changing water detail and how much of the fox is submerged.
+
+## All systems
+
+Use the D-pad or joystick to swim. Hold an action button or fire to dive and release to surface. On Macintosh use the arrow keys and Space or Z. These are interactive water demos with no score or finish line.
+
+The gallery runs roughly from the simplest displays to the most detailed. Select an animation for the full recording with sound or a still for the screenshot set. The GIFs are short, reduced-frame-rate previews. The videos preserve the emulators’ playback speed.
+
+| System and downloads | In motion | Splash |
+| --- | --- | --- |
+| **Atari 2600**<br>[ROM](downloads/Water-atari2600.bin?raw=1) · [Video](downloads/Water-atari2600.mp4?raw=1)<br>[atari2600 source](src/atari2600.js) | [<img src="previews/atari2600.gif" width="256" alt="Atari 2600 swimming">](downloads/Water-atari2600.mp4?raw=1) | [<img src="screenshots/atari2600/splash.png" width="256" height="186" alt="Atari 2600 splash">](screenshots/atari2600/) |
+| **MSX1**<br>[ROM](downloads/Water-msx.rom?raw=1) · [Video](downloads/Water-msx.mp4?raw=1)<br>[msx source](src/msx.js) | [<img src="previews/msx.gif" width="256" alt="MSX1 swimming">](downloads/Water-msx.mp4?raw=1) | [<img src="screenshots/msx/splash.png" width="256"  alt="MSX1 splash">](screenshots/msx/) |
+| **Atari 5200**<br>[ROM](downloads/Water-atari5200.a52?raw=1) · [Video](downloads/Water-atari5200.mp4?raw=1)<br>[atari5200 source](src/atari5200.js) | [<img src="previews/atari5200.gif" width="256" alt="Atari 5200 swimming">](downloads/Water-atari5200.mp4?raw=1) | [<img src="screenshots/atari5200/splash.png" width="256"  alt="Atari 5200 splash">](screenshots/atari5200/) |
+| **Commodore 64**<br>[ROM](downloads/Water-c64.crt?raw=1) · [Video](downloads/Water-c64.mp4?raw=1)<br>[c64 source](src/c64.js) | [<img src="previews/c64.gif" width="256" alt="Commodore 64 swimming">](downloads/Water-c64.mp4?raw=1) | [<img src="screenshots/c64/splash.png" width="256"  alt="Commodore 64 splash">](screenshots/c64/) |
+| **Game Boy**<br>[ROM](downloads/Water-gb.gb?raw=1) · [Video](downloads/Water-gb.mp4?raw=1)<br>[gb source](src/gb.js) | [<img src="previews/gb.gif" width="256" alt="Game Boy swimming">](downloads/Water-gb.mp4?raw=1) | [<img src="screenshots/gb/splash.png" width="256"  alt="Game Boy splash">](screenshots/gb/) |
+| **Atari 7800**<br>[ROM](downloads/Water-atari7800.a78?raw=1) · [Video](downloads/Water-atari7800.mp4?raw=1)<br>[atari7800 source](src/atari7800.js) | [<img src="previews/atari7800.gif" width="256" alt="Atari 7800 swimming">](downloads/Water-atari7800.mp4?raw=1) | [<img src="screenshots/atari7800/splash.png" width="256"  alt="Atari 7800 splash">](screenshots/atari7800/) |
+| **NES**<br>[ROM](downloads/Water-nes.nes?raw=1) · [Video](downloads/Water-nes.mp4?raw=1)<br>[nes source](src/nes.js) | [<img src="previews/nes.gif" width="256" alt="NES swimming">](downloads/Water-nes.mp4?raw=1) | [<img src="screenshots/nes/splash.png" width="256"  alt="NES splash">](screenshots/nes/) |
+| **GameTank**<br>[ROM](downloads/Water-gametank.gtr?raw=1) · [Video](downloads/Water-gametank.mp4?raw=1)<br>[gametank source](src/gametank.js) | [<img src="previews/gametank.gif" width="256" alt="GameTank swimming">](downloads/Water-gametank.mp4?raw=1) | [<img src="screenshots/gametank/splash.png" width="256"  alt="GameTank splash">](screenshots/gametank/) |
+| **Master System**<br>[ROM](downloads/Water-sms.sms?raw=1) · [Video](downloads/Water-sms.mp4?raw=1)<br>[sms source](src/sms.js) | [<img src="previews/sms.gif" width="256" alt="Master System swimming">](downloads/Water-sms.mp4?raw=1) | [<img src="screenshots/sms/splash.png" width="256"  alt="Master System splash">](screenshots/sms/) |
+| **Game Gear**<br>[ROM](downloads/Water-gg.gg?raw=1) · [Video](downloads/Water-gg.mp4?raw=1)<br>[gg source](src/gg.js) | [<img src="previews/gg.gif" width="256" alt="Game Gear swimming">](downloads/Water-gg.mp4?raw=1) | [<img src="screenshots/gg/splash.png" width="256"  alt="Game Gear splash">](screenshots/gg/) |
+| **MSX2**<br>[ROM](downloads/Water-msx2.rom?raw=1) · [Video](downloads/Water-msx2.mp4?raw=1)<br>[msx2 source](src/msx2.js) | [<img src="previews/msx2.gif" width="256" alt="MSX2 swimming">](downloads/Water-msx2.mp4?raw=1) | [<img src="screenshots/msx2/splash.png" width="256"  alt="MSX2 splash">](screenshots/msx2/) |
+| **Game Boy Color**<br>[ROM](downloads/Water-gbc.gbc?raw=1) · [Video](downloads/Water-gbc.mp4?raw=1)<br>[gbc source](src/gbc.js) | [<img src="previews/gbc.gif" width="256" alt="Game Boy Color swimming">](downloads/Water-gbc.mp4?raw=1) | [<img src="screenshots/gbc/splash.png" width="256"  alt="Game Boy Color splash">](screenshots/gbc/) |
+| **Atari Lynx**<br>[ROM](downloads/Water-lynx.lnx?raw=1) · [Video](downloads/Water-lynx.mp4?raw=1)<br>[lynx source](src/lynx.js) | [<img src="previews/lynx.gif" width="256" alt="Atari Lynx swimming">](downloads/Water-lynx.mp4?raw=1) | [<img src="screenshots/lynx/splash.png" width="256"  alt="Atari Lynx splash">](screenshots/lynx/) |
+| **PC Engine**<br>[ROM](downloads/Water-pce.pce?raw=1) · [Video](downloads/Water-pce.mp4?raw=1)<br>[pce source](src/pce.js) | [<img src="previews/pce.gif" width="256" alt="PC Engine swimming">](downloads/Water-pce.mp4?raw=1) | [<img src="screenshots/pce/splash.png" width="256"  alt="PC Engine splash">](screenshots/pce/) |
+| **Genesis**<br>[ROM](downloads/Water-genesis.bin?raw=1) · [Video](downloads/Water-genesis.mp4?raw=1)<br>[genesis source](src/genesis.js) | [<img src="previews/genesis.gif" width="256" alt="Genesis swimming">](downloads/Water-genesis.mp4?raw=1) | [<img src="screenshots/genesis/splash.png" width="256"  alt="Genesis splash">](screenshots/genesis/) |
+| **Super NES**<br>[ROM](downloads/Water-snes.sfc?raw=1) · [Video](downloads/Water-snes.mp4?raw=1)<br>[snes source](src/snes.js) | [<img src="previews/snes.gif" width="256" alt="Super NES swimming">](downloads/Water-snes.mp4?raw=1) | [<img src="screenshots/snes/splash.png" width="256"  alt="Super NES splash">](screenshots/snes/) |
+| **Amiga 500**<br>[Disk](downloads/Water-amiga.adf?raw=1) · [Video](downloads/Water-amiga.mp4?raw=1)<br>[amiga source](src/amiga.js) | [<img src="previews/amiga.gif" width="256" alt="Amiga 500 swimming">](downloads/Water-amiga.mp4?raw=1) | [<img src="screenshots/amiga/splash.png" width="256" height="128" alt="Amiga 500 splash">](screenshots/amiga/) |
+| **Macintosh II · Mono**<br>[App](downloads/Water-mac.bin?raw=1) · [Video](downloads/Water-mac.mp4?raw=1)<br>[mac source](src/mac.js) | [<img src="previews/mac.gif" width="256" alt="Macintosh II · Mono swimming">](downloads/Water-mac.mp4?raw=1) | [<img src="screenshots/mac/splash.png" width="256"  alt="Macintosh II · Mono splash">](screenshots/mac/) |
+| **Macintosh II · Color**<br>[App](downloads/Water-maccolor.bin?raw=1) · [Video](downloads/Water-maccolor.mp4?raw=1)<br>[maccolor source](src/maccolor.js) | [<img src="previews/maccolor.gif" width="256" alt="Macintosh II · Color swimming">](downloads/Water-maccolor.mp4?raw=1) | [<img src="screenshots/maccolor/splash.png" width="256"  alt="Macintosh II · Color splash">](screenshots/maccolor/) |
+| **Game Boy Advance**<br>[ROM](downloads/Water-gba.gba?raw=1) · [Video](downloads/Water-gba.mp4?raw=1)<br>[gba source](src/gba.js) | [<img src="previews/gba.gif" width="256" alt="Game Boy Advance swimming">](downloads/Water-gba.mp4?raw=1) | [<img src="screenshots/gba/splash.png" width="256"  alt="Game Boy Advance splash">](screenshots/gba/) |
+
+All builds were tested in romdev emulators. Physical hardware and flash cartridges remain untested. The two Macintosh builds use romdev’s Macintosh preview plugin and require its loader. The Amiga download is a floppy image. The MP4s for Amiga and Atari 2600 account for their display proportions.
+
+### How the ports differ
+
+- The [Atari 2600](src/atari2600.asm) uses the TIA playfield and player graphics. Its splash is a small wake around the fox. The [5200](src/atari5200.s) and [7800](src/atari7800.s) can show much wider rings.
+- [Game Boy](src/gb.js), [Game Gear](src/gg.js), [Master System](src/sms.js) and [MSX](src/msx.js) share a [tile generator](src/water-tiles.js). Each version has its own limits on color, tile storage and how much it can update between frames.
+- The [SNES](src/snes.asm) gives the spreading crest its own background layer. The [Genesis](src/genesis.c) assembles the wave from mirrored pieces.
+- The [GBA](src/gba-water.js) and [color Macintosh](src/maccolor.js) have room for more shades of blue and finer refraction. Compare the same scene on the [monochrome Mac](src/mac.js).
+
+## Build with romdev
+
+Use Node.js 24 or newer. To explore romdev independently, run `npx romdevtools`. To reproduce these builds, clone this repository and run the following commands from its root.
+
+```sh
+npm install
+npm run build -- nes
+npm run gallery -- nes
+npm test
+```
+
+- The build command writes the generated project to `build/nes/` and the playable image to `downloads/Water-nes.nes`. Edit the files in [src](src/) to make persistent changes.
+- The gallery command runs a swim and dive sequence in romdev, saves the screenshots and records the video. Install FFmpeg for GIF conversion and display sizing. Pass several IDs to capture a selection, or omit the IDs to regenerate everything.
+- Use any ID from [systems.json](systems.json). Running `npm run build` builds every target. Running `npm test` rebuilds all 20 targets and compares each file byte for byte against its download. Some platforms require romdev plugins on first use.
+
+The scripts use romdev in process by default. To reuse a running server on the same filesystem, set `ROMDEV_URL=http://127.0.0.1:7331`. To work from a romdev checkout, set `ROMDEVTOOLS_DIR` to the absolute path of its `packages/romdevtools` directory.
+
+[MIT license](LICENSE)

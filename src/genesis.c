@@ -1,0 +1,202 @@
+#include <genesis.h>
+extern const u8 world[], actors[];
+static u16 sat[80 * 4], num;
+static void sprite(s16 x, s16 y, u16 tile) {
+  if (x <= -8 || x >= 320 || y <= -8 || y >= 224)
+    return;
+  u16 *p = sat + (num << 2);
+  *p++ = y + 128;
+  *p++ = ++num;
+  *p++ = 0x8000 + 1408 + tile;
+  *p = x + 128;
+}
+// River Walk for YM2612. Two parallel modulator/carrier pairs per voice.
+static void fmInit(void) {
+  Z80_requestBus(TRUE);
+  YM2612_reset();
+  YM2612_writeReg(0, 0x2b, 0);
+  for (u16 v = 0; v < 6; v++) {
+    u16 part = v / 3, ch = v % 3;
+    YM2612_writeReg(part, 0xb0 + ch, 4);
+    YM2612_writeReg(part, 0xb4 + ch, v == 2 ? 0x80 : v == 3 ? 0x40 : 0xc0);
+    for (u16 op = 0; op < 4; op++) {
+      u16 reg = ch + 4 * op, mod = op < 2;
+      YM2612_writeReg(part, 0x30 + reg, mod ? (v == 1 ? 1 : 2) : 1);
+      YM2612_writeReg(part, 0x40 + reg,
+                      mod ? (v == 1 ? 32 : 40)
+                          : (v == 0   ? 18
+                             : v == 1 ? 19
+                             : v == 5 ? 20
+                                      : 27));
+      YM2612_writeReg(part, 0x50 + reg, (v == 2 || v == 3) ? 17 : 25);
+      YM2612_writeReg(part, 0x60 + reg, mod ? 18 : 14);
+      YM2612_writeReg(part, 0x70 + reg, v == 4 ? 16 : 10);
+      YM2612_writeReg(part, 0x80 + reg, 0x5a);
+    }
+  }
+  Z80_releaseBus();
+}
+static void note(u16 v, u16 midi) {
+  static const u16 f[] = {644, 682, 723,  766,  811,  859,
+                          910, 964, 1022, 1083, 1147, 1215};
+  u16 part = v / 3, ch = v % 3, key = 4 * part + ch;
+  u16 freq = ((midi / 12 - 1) << 11) | f[midi % 12];
+  YM2612_writeReg(0, 0x28, key);
+  YM2612_writeReg(part, 0xa4 + ch, freq >> 8);
+  YM2612_writeReg(part, 0xa0 + ch, freq);
+  YM2612_writeReg(0, 0x28, 0xf0 | key);
+}
+static void music(u16 tick, u16 fx, u16 hop) {
+  static const u8 melody[] = {
+      66, 0, 69, 71, 0, 69, 66, 64, 62, 0, 0,  59, 62, 0,  66, 0,
+      67, 0, 66, 62, 0, 59, 62, 64, 64, 0, 61, 0,  0,  57, 61, 64,
+      66, 0, 69, 71, 0, 73, 71, 69, 66, 0, 64, 61, 0,  0,  57, 61,
+      62, 0, 67, 66, 0, 62, 59, 62, 64, 0, 69, 0,  64, 61, 62, 0};
+  static const u8 chords[][3] = {{38, 57, 66}, {35, 54, 62}, {31, 55, 59},
+                                 {33, 52, 61}, {35, 54, 62}, {30, 57, 61},
+                                 {31, 55, 59}, {33, 52, 61}};
+  static const u8 reward[] = {62, 66, 69, 66, 64, 62, 57, 62};
+  u16 i = (tick / 15) & 63, p = tick % 15;
+  const u8 *c = chords[i >> 3];
+  Z80_requestBus(TRUE);
+  if (!p) {
+    if (melody[i])
+      note(0, melody[i]);
+    if (!(i % 4)) {
+      note(1, c[0]);
+      note(2, c[1]);
+      note(3, c[2]);
+    } else if (i % 4 == 3)
+      note(1, c[0] + 7);
+    else if (i % 4 == 2)
+      note(1, c[0] + 12);
+  }
+  if (p == 7 && (i & 1))
+    note(4, c[1 + (i % 4 == 1)]);
+  if (fx && !(fx % 8))
+    note(5, reward[(8 - fx / 8) & 7]);
+  else if (!fx && hop == 32)
+    note(5, 55);
+  Z80_releaseBus();
+}
+// 2 water pages of 480 patterns, 320 permanent sky patterns.
+// Keep the display on the completed page while the VDP fetches the next.
+static void show(u16 page) {
+  volatile u16 *v = (volatile u16 *)0xc00004;
+  *v = page ? 0x8238 : 0x8230;
+  *v = page ? 0x8407 : 0x8406;
+}
+static void moveWater(u16 frame, u16 step) {
+  const u8 *p = world + ((u32)frame << 15);
+  if (step < 5) {
+    // On every other VBlank mirrored ripple tiles are already resident.
+    // Reserve 2720 bytes on even frames for changing the ripple pattern.
+    static const u16 start[] = {0, 2112, 6624, 8736, 13248};
+    u16 offset = start[step];
+    DMA_doDma(DMA_VRAM, (void *)(p + offset), offset + (frame & 1) * 15360,
+              step & 1 ? 2256 : 1056, 2);
+  } else {
+    DMA_doDma(DMA_VRAM, (void *)(p + 15360), frame & 1 ? 0xe000 : 0xc000, 1792,
+              2);
+    show(frame & 1);
+  }
+}
+int main(bool hard) {
+  SYS_disableInts();
+  VDP_setScreenWidth320();
+  VDP_setPlaneSize(64, 32, TRUE);
+  VDP_setWindowAddress(0xd000);
+  VDP_setSpriteListAddress(0xf800);
+  VDP_setHScrollTableAddress(0xfc00);
+  VDP_setBGAAddress(0xc000);
+  VDP_setBGBAddress(0xc000);
+  VDP_setEnable(FALSE);
+  PAL_setColors(0, (const u16 *)actors, 16, CPU);
+  DMA_doDma(DMA_VRAM, (void *)(actors + 32), 30720, 5120, 2);
+  for (int j = 0; j < 6; j++)
+    moveWater(0, j);
+  JOY_init();
+  fmInit();
+  VDP_setEnable(TRUE);
+  u16 age = 0, was = 0, tick = 0, dir = 0, dive = 0, view = 1, phase = 0;
+  s16 x = 160, y = 154, ax = 160, ay = 154;
+  for (;;) {
+    JOY_update();
+    u16 key = JOY_readJoypad(JOY_1);
+    int dx = !!(key & BUTTON_RIGHT) - !!(key & BUTTON_LEFT);
+    int dy = !!(key & BUTTON_DOWN) - !!(key & BUTTON_UP);
+    if (dx || dy)
+      dir = dx > 0   ? (dy > 0 ? 1 : 2)
+            : dx < 0 ? (dy > 0 ? 7 : 6)
+            : dy > 0 ? 0
+                     : 4;
+    x += dx;
+    if (x < 16)
+      x = 16;
+    if (x > 304)
+      x = 304;
+    y += dy;
+    if (y < 113)
+      y = 113;
+    if (y > 202)
+      y = 202;
+    int under = !!(key & (BUTTON_A | BUTTON_B | BUTTON_C));
+    if (under && dive < 8)
+      dive++;
+    if (!under && dive)
+      dive--;
+    if (under != was || age >= 56) {
+      ax = x;
+      ay = y;
+      age = 0;
+    }
+    was = under;
+    u16 pose =
+        dir + ((tick & 8) ? 8 : 0) + (y >= 140 ? 16 : 0) + (dive >= 4 ? 32 : 0);
+    num = 0;
+    for (int j = 0; j < 4; j++)
+      for (int i = 0; i < 3; i++)
+        sprite(x - 12 + i * 8, y - 30 + 8 * j + ((tick >> 3) & 1) + dive * 2,
+               j * 3 + i);
+    const u8 *data = actors + 10272UL + 64UL * 384 + (age >> 1) * 3072UL;
+    age++;
+    for (int q = 0; q < 4; q++) {
+      u16 tile = 1420;
+      for (int row = 0; row < 2; row++)
+        for (int col = 0; col < 4; col++) {
+          s16 width = col == 3 ? 16 : 32;
+          s16 xx = ax + ((q & 1) ? -32 * col - width : 32 * col);
+          s16 yy = ay + ((q & 2) ? -24 * row - 24 : 24 * row);
+          if (xx < 320 && xx + width > 0 && yy < 224 && yy >= 50) {
+            u16 *p = sat + (num << 2);
+            *p++ = yy + 128;
+            *p++ = (col == 3 ? 0x600 : 0xe00) | (++num);
+            *p++ = 0x8000 | (q << 11) | tile;
+            *p++ = xx + 128;
+          }
+          tile += col == 3 ? 6 : 12;
+        }
+    }
+    for (int j = 0; j < 4; j++) {
+      int v = (tick + 7 * j) & 31;
+      if (dive)
+        sprite(x - 12 + 6 * j, y - v, 96);
+      else if (v < 15)
+        sprite(x - 4 + ((j & 1) ? 1 : -1) * (10 + v),
+               y - 4 - ((v * (15 - v)) >> 3), 96);
+    }
+    sat[num * 4 - 3] = 0;
+    music(tick++, 0, dive == 1 ? 32 : 0);
+    VDP_waitVSync();
+    DMA_doDma(DMA_VRAM, (void *)(actors + 10272UL + pose * 384UL), 45056, 192,
+              2);
+    if (!(phase & 1))
+      DMA_doDma(DMA_VRAM, (void *)(data), 45440, 1360, 2);
+    DMA_doDma(DMA_VRAM, sat, 0xf800, num * 4, 2);
+    moveWater(view, phase++);
+    if (phase == 6) {
+      phase = 0;
+      view = (view + 1) & 31;
+    }
+  }
+}

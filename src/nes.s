@@ -1,0 +1,640 @@
+.segment "FIXED"
+px=0
+py=1
+tick=2
+pad=3
+direction=4
+dive=5
+age=6
+rx=7
+ry=8
+ptr=9
+count=11
+base=12
+xpos=13
+ypos=14
+wave=15
+flight=16
+flipped=17
+row=18
+temp=19
+old=20
+tone=21
+palette:
+.byte $11,$21,$2c,$31, $11,$2c,$3c,$30, $11,$01,$1a,$2a, $11,$0f,$16,$30
+.byte $11,$0f,$16,$30, $11,$01,$12,$21, $11,$11,$31,$30, $11,$01,$21,$31
+reset:
+ sei
+ cld
+ ldx #255
+ txs
+ inx
+ stx $2000
+ stx $2001
+ stx $4010
+ lda #$40
+ sta $4017
+ jsr wait
+ jsr wait
+ lda #3
+ sta $5100
+ sta $5101
+ lda #$be
+ sta $5116
+ lda #$bf
+ sta $5117
+ lda #1
+ sta $5104
+ lda #0
+ sta $5105
+ sta $2000
+ lda #$3f
+ sta $2006
+ stx $2006
+: lda palette,x
+ sta $2007
+ inx
+ cpx #32
+ bne :-
+ lda #$20
+ sta $2006
+ lda #0
+ sta $2006
+ ldx #4
+: sta $2007
+ clc
+ adc #1
+ bne :-
+ dex
+ bne :-
+ lda #$0d
+ sta $4015
+ lda #0
+ tax
+: sta 0,x
+ inx
+ bne :-
+ ldx #49
+: lda rowsLo,x
+ sta $700,x
+ lda rowsHi,x
+ sta $740,x
+ dex
+ bpl :-
+ jsr home
+ jsr wait
+ lda #$1e
+ sta $2001
+loop:
+ lda pad
+ sta old
+ lda #1
+ sta $4016
+ lsr
+ sta $4016
+ ldx #8
+: lda $4016
+ lsr
+ rol pad
+ dex
+ bne :-
+ lda pad
+ and #16
+ beq :+
+ jsr home
+: lda pad
+ and #3
+ beq vertical
+ ldx #2
+ stx direction
+ and #2
+ beq right
+ lda px
+ cmp #17
+ bcc vertical
+ dec px
+ jmp vertical
+right:
+ lda px
+ cmp #239
+ bcs vertical
+ inc px
+vertical:
+ lda tick
+ and #1
+ bne moved
+ lda pad
+ and #8
+ beq down
+ lda py
+ cmp #92
+ bcc moved
+ dec py
+ lda #4
+ sta direction
+ jmp moved
+down:
+ lda pad
+ and #4
+ beq moved
+ lda py
+ cmp #211
+ bcs moved
+ inc py
+ lda #0
+ sta direction
+moved:
+ lda pad
+ and #3
+ beq :+
+ lda #2
+ sta direction
+ lda pad
+ and #1
+ sta flipped
+: lda flight
+ beq grounded
+ inc flight
+ lda flight
+ cmp #38
+ bcc keep
+ lda #0
+ sta flight
+ beq splash
+grounded:
+ lda pad
+ and #$40
+ beq rise
+ lda dive
+ cmp #12
+ bcs status
+ inc dive
+ jmp status
+rise:
+ lda dive
+ beq leap
+ dec dive
+ jmp status
+leap:
+ lda old
+ eor pad
+ and pad
+ bpl status
+ inc flight
+ bne splash
+status:
+ lda pad
+ eor old
+ and #$40
+ bne splash
+keep:
+ lda age
+ cmp #63
+ bcs coast
+ inc age
+ bne render
+coast:
+ lda pad
+ and #15
+ beq render
+ lda dive
+ bne render
+splash:
+ jsr ripple
+render:
+ lda #$ff
+ ldx #0
+: sta $200,x
+ inx
+ inx
+ inx
+ inx
+ bne :-
+ jsr draw
+ jsr detail
+ jsr ring
+ jsr sound
+ jsr compose
+ jsr wait
+ lda #0
+ sta $2003
+ sta $5130
+ sta $5120
+ lda #34
+ sta $5122
+ lda #2
+ sta $4014
+ lda age
+ lsr
+ tax
+ inx
+ stx $5121
+ ldx wave
+ lda pages,x
+ sta $5130
+ lda #0
+ sta $2000
+ sta $2005
+ sta $2005
+ ; Write the next view from top to bottom ahead of the raster.
+ jsr animate
+ inc tick
+ lda tick
+ and #1
+ bne :+
+ inc wave
+ lda wave
+ cmp #24
+ bcc :+
+ lda #0
+ sta wave
+: jmp loop
+wait:
+ bit $2002
+ bpl wait
+ rts
+home:
+ lda #128
+ sta px
+ lda #158
+ sta py
+ lda #0
+ sta dive
+ sta flight
+ sta direction
+ripple:
+ lda #0
+ sta age
+ lda px
+ sta rx
+ lda py
+ sta ry
+ lda #$03
+ sta $400c
+ lda #$09
+ sta $400e
+ lda #$18
+ sta $400f
+ rts
+draw:
+ lda px
+ sec
+ sbc #12
+ sta xpos
+ lda tick
+ lsr
+ lsr
+ lsr
+ and #1
+ clc
+ adc py
+ sec
+ sbc #25
+ clc
+ adc dive
+ ldy flight
+ sec
+ sbc leaps,y
+ sta ypos
+ lda tick
+ lsr
+ lsr
+ lsr
+ and #1
+ ora direction
+ tax
+ lda frames,x
+ sta base
+ lda #0
+ sta row
+ tax
+@line:
+ ldy #0
+@tile:
+ lda ypos
+ sta $200,x
+ lda base
+ inc base
+ sta $201,x
+ lda #0
+ sta temp
+ lda dive
+ cmp #5
+ bcc :+
+ inc temp
+: lda flipped
+ beq :+
+ lda direction
+ cmp #2
+ bne :+
+ lda #64
+ ora temp
+ sta temp
+: lda temp
+ sta $202,x
+ and #64
+ beq :+
+ lda reverse,y
+ jmp @set
+: lda forward,y
+@set:
+ clc
+ adc xpos
+ sta $203,x
+ inx
+ inx
+ inx
+ inx
+ iny
+ cpy #3
+ bne @tile
+ lda ypos
+ clc
+ adc #8
+ sta ypos
+ inc row
+ lda row
+ cmp #3
+ bne @line
+ lda base
+ cmp #160
+ bcs @done
+ lda flight
+ beq @swimming
+ lda direction
+ asl
+ clc
+ adc direction
+ clc
+ adc #160
+ sta base
+ lda #1
+ sta row
+ jmp @line
+@swimming:
+ lda dive
+ beq @done
+ lda tick
+ and #31
+ sta temp
+ lda py
+ sec
+ sbc temp
+ sta $200,x
+ lda tick
+ lsr
+ lsr
+ and #7
+ clc
+ adc #55
+ sta $201,x
+ lda #2
+ sta $202,x
+ lda px
+ adc #9
+ sta $203,x
+ inx
+ inx
+ inx
+ inx
+@done: rts
+frames: .byte 1,10,19,28,37,46
+forward: .byte 0,8,16
+reverse: .byte 16,8,0
+detail:
+ lda dive
+ bne @spray
+ lda flight
+ bne @reflection
+ lda direction
+ bne @reflection
+ lda tick
+ lsr
+ lsr
+ lsr
+ and #1
+ clc
+ adc py
+ sec
+ sbc #7
+ sta $200,x
+ sta $204,x
+ lda #128
+ sta $201,x
+ sta $205,x
+ lda #0
+ sta $202,x
+ sta $206,x
+ lda px
+ sec
+ sbc #15
+ sta $203,x
+ clc
+ adc #22
+ sta $207,x
+ txa
+ clc
+ adc #8
+ tax
+@reflection:
+ lda py
+ clc
+ adc #1
+ sta $200,x
+ sta $204,x
+ lda tick
+ lsr
+ and #14
+ clc
+ adc #136
+ sta $201,x
+ adc #1
+ sta $205,x
+ lda #3
+ sta $202,x
+ sta $206,x
+ lda px
+ sec
+ sbc #8
+ sta $203,x
+ lda px
+ sta $207,x
+ txa
+ clc
+ adc #8
+ tax
+@spray:
+ lda age
+ cmp #16
+ bcs @done
+ tay
+ lda ry
+ sec
+ sbc arc,y
+ sta $200,x
+ adc #2
+ sta $204,x
+ tya
+ lsr
+ clc
+ adc #152
+ sta $201,x
+ sta $205,x
+ lda #2
+ sta $202,x
+ sta $206,x
+ lda rx
+ sec
+ sbc age
+ sbc #7
+ sta $203,x
+ lda rx
+ clc
+ adc age
+ adc #5
+ sta $207,x
+ txa
+ clc
+ adc #8
+ tax
+@done: rts
+arc: .byte 6,10,14,17,20,22,23,24,24,23,22,20,17,14,10,6
+ring:
+ lda age
+ lsr
+ tay
+ lda ringLo,y
+ sta ptr
+ lda ringHi,y
+ sta ptr+1
+ ldy #0
+ lda (ptr),y
+ sta count
+ beq @end
+ iny
+@more:
+ lda (ptr),y
+ iny
+ sec
+ sbc #80
+ bcs @positive
+ clc
+ adc rx
+ bcc @skip
+ bcs @ok
+@positive:
+ clc
+ adc rx
+ bcs @skip
+@ok:
+ sta $203,x
+ lda (ptr),y
+ clc
+ adc ry
+ sec
+ sbc #41
+ cmp #75
+ bcc @skip
+ cmp #230
+ bcs @skip
+ sta $200,x
+ iny
+ lda (ptr),y
+ sta $201,x
+ lda #2
+ sta $202,x
+ inx
+ inx
+ inx
+ inx
+ jmp @next
+@skip: iny
+@next:
+ iny
+ dec count
+ bne @more
+@end: rts
+sound:
+ lda tick
+ and #15
+ bne @done
+ inc tone
+ lda tone
+ and #31
+ tax
+ lda notes,x
+ beq @done
+ sta $400a
+ lda #$a5
+ sta $4008
+ lda #$19
+ sta $400b
+@done: rts
+notes: .byte 169,0,126,0,84,0,95,106,126,0,0,142,169,0,0,0
+.byte 190,0,142,0,106,0,126,142,169,0,0,190,213,0,0,0
+compose:
+ lda wave
+ lsr
+ lsr
+ lsr
+ ora #$80
+ sta $5114
+ lda wave
+ and #7
+ asl
+ asl
+ ora #$80
+ sta ptr+1
+ lda #0
+ sta ptr
+ .repeat 4,p
+ ldy #0
+: .repeat 16,j
+ lda (ptr),y
+ sta $300+p*256,y
+ iny
+ .endrepeat
+ .if p=3
+ cpy #192
+ .endif
+ bne :-
+ inc ptr+1
+ .endrepeat
+ lda age
+ cmp #52
+ bcs done
+ clc
+ adc #$84
+ sta $5115
+ lda rx
+ lsr
+ lsr
+ lsr
+ sta 22
+ lda ry
+ lsr
+ lsr
+ lsr
+ tax
+ jsr $a000
+done:
+ rts
+animate:
+ .repeat 4,p
+ ldx #0
+: .repeat 16,j
+ lda $300+p*256+j,x
+ sta $5c00+p*256+j,x
+ .endrepeat
+ txa
+ clc
+ adc #16
+ tax
+ .if p=3
+ cpx #192
+ .endif
+ bne :-
+ .endrepeat
+ rts
+.segment "VECTORS"
+.word reset,reset,reset

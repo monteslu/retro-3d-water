@@ -1,0 +1,5 @@
+node_modules/
+build/
+.romdev/
+.DS_Store
+/downloads/*.json

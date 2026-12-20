@@ -1,0 +1,82 @@
+{
+  "atari2600": {
+    "format": "bin",
+    "fps": 59.91999816894531
+  },
+  "sms": {
+    "format": "sms",
+    "fps": 59.92274339771384
+  },
+  "nes": {
+    "format": "nes",
+    "fps": 60.099826520671044
+  },
+  "snes": {
+    "format": "sfc",
+    "fps": 60.098811862348406
+  },
+  "gbc": {
+    "format": "gbc",
+    "fps": 59.72750056960583
+  },
+  "atari7800": {
+    "format": "a78",
+    "fps": 60
+  },
+  "pce": {
+    "format": "pce",
+    "fps": 59.82
+  },
+  "c64": {
+    "format": "crt",
+    "fps": 50.124542236328125
+  },
+  "genesis": {
+    "format": "bin",
+    "fps": 59.92274340431231
+  },
+  "gb": {
+    "format": "gb",
+    "fps": 59.72750056960583
+  },
+  "amiga": {
+    "format": "adf",
+    "fps": 50
+  },
+  "lynx": {
+    "format": "lnx",
+    "fps": 60
+  },
+  "gg": {
+    "format": "gg",
+    "fps": 59.92274339771384
+  },
+  "gba": {
+    "format": "gba",
+    "fps": 59.7275005696
+  },
+  "mac": {
+    "format": "bin",
+    "fps": 60
+  },
+  "msx": {
+    "format": "rom",
+    "fps": 59.92274340431231
+  },
+  "msx2": {
+    "format": "rom",
+    "fps": 59.92274340431231
+  },
+  "maccolor": {
+    "format": "bin",
+    "fps": 60
+  },
+  "gametank": {
+    "format": "gtr",
+    "fps": 60
+  },
+  "atari5200": {
+    "format": "a52",
+    "fps": 60
+  }
+}
