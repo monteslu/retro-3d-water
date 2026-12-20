@@ -111,6 +111,8 @@ int main(bool hard) {
   DMA_doDma(DMA_VRAM, (void *)(actors + 128), 30720, 5120, 2);
   DMA_doDma(DMA_VRAM, (void *)(actors + 34944), 9600, 10560, 2);
   DMA_doDma(DMA_VRAM, (void *)(actors + 56064), 40960, 2048, 2);
+  // Window plane is off, its 4 KiB holds 16 quadrants of the swim ripples.
+  DMA_doDma(DMA_VRAM, (void *)(actors + 355072), 0xd000, 2048, 2);
   for (int j = 0; j < 2; j++)
     moveWater(0, j);
   DMA_doDma(DMA_VRAM, (void *)(world+15360), 0xc000,512,2);
@@ -119,6 +121,9 @@ int main(bool hard) {
   fmInit();
   VDP_setEnable(TRUE);
   u16 age = 0, was = 0, tick = 0, dir = 0, dive = 0, view = 1, phase = 0;
+  u16 delay=0, visible=0;
+  s16 sx0=0,sx1=0,sx2=0,sy0=0,sy1=0,sy2=0;
+  u16 life0=32,life1=32,life2=32;
   s16 x = 160, y = 154, ax = 160, ay = 154;
   for (;;) {
     JOY_update();
@@ -130,6 +135,7 @@ int main(bool hard) {
             : dx < 0 ? (dy > 0 ? 7 : 6)
             : dy > 0 ? 0
                      : 4;
+    s16 prevX=x, prevY=y;
     x += dx;
     if (x < 16)
       x = 16;
@@ -145,12 +151,20 @@ int main(bool hard) {
       dive++;
     if (!under && dive)
       dive--;
-    if (under != was || (age >= 63 && (dx || dy))) {
+    if (under != was) {
+      delay=12;
       ax = x;
       ay = y;
       age = 0;
     }
     was = under;
+    if(delay)delay--;
+    if(!delay && !dive && !under && (x!=prevX || y!=prevY)){
+      sx2=sx1; sy2=sy1; life2=life1;
+      sx1=sx0; sy1=sy0; life1=life0;
+      sx0=x; sy0=y; life0=0;
+      delay=13;
+    }
     u16 pose =
         dir + ((tick & 8) ? 8 : 0) + (y >= 140 ? 16 : 0) + (dive >= 4 ? 32 : 0);
     num = 0;
@@ -167,7 +181,27 @@ int main(bool hard) {
     }
     u16 band = ay < 139 ? 0 : ay < 167 ? 1 : 2;
     const u8 *data = actors + 60160UL + (32*band+(age >> 1)) * 3072UL;
+    if (!phase) visible=data[2720];
     if(age<63) age++;
+    // The most recent ring wins if several crests coincide. Cap coverage
+    // while a full-size splash is visible to respect the 320-pixel limit.
+    for (int j=0;j<3;j++) {
+      u16 frame=(j==0?life0:j==1?life1:life2)>>1;
+      if(frame>=16)continue;
+      s16 cx=j==0?sx0:j==1?sx1:sx2;
+      s16 cy=j==0?sy0:j==1?sy1:sy2;
+      if (visible && j>=2) continue;
+      for(int q=0;q<4;q++){
+        u16 *p=sat+(num<<2);
+        *p++=cy+128-((q&2)?16:0);
+        *p++=0xd00 | (++num);
+        *p++=(q&2?0xe000:0xc000)|(q<<11)|(1664+8*frame);
+        *p=cx+128-((q&1)?32:0);
+      }
+    }
+    if(life0<32)life0++;
+    if(life1<32)life1++;
+    if(life2<32)life2++;
     for (int q = 0; q < 4; q++) {
       u16 tile = 1420;
       for (int row = 0; row < 2; row++)
@@ -175,7 +209,7 @@ int main(bool hard) {
           s16 width = col == 3 ? 16 : 32;
           s16 xx = ax + ((q & 1) ? -32 * col - width : 32 * col);
           s16 yy = ay + ((q & 2) ? -24 * row - 24 : 24 * row);
-          if (xx < 320 && xx + width > 0 && yy < 224 && yy >= 50) {
+          if ((visible & (1 << (row*4+col))) && xx < 320 && xx + width > 0 && yy < 224 && yy >= 50) {
             u16 *p = sat + (num << 2);
             *p++ = yy + 128;
             *p++ = (col == 3 ? 0x600 : 0xe00) | (++num);

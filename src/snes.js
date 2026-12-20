@@ -1,4 +1,4 @@
-import { spray } from './snes-spray.js';
+import { spray, wake } from './snes-spray.js';
 import { colors, skylineTile, oceanFrame, quadrant } from './snes-bay.js';
 
 import { fox } from './fox.js';
@@ -117,6 +117,7 @@ export function makeProject() {
     readFileSync(new URL('snes.asm', import.meta.url), 'utf8') +
     soundtrack() +
     spray(poses, tile) +
+    wake(poses, tile) +
     'colors: dw ' +
     colors.map(color).join(',') +
     '\n';

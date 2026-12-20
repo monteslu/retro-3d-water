@@ -20,11 +20,15 @@ Hold **B** to dive, release it to surface, or tap **A** to leap. Use the D-pad t
 | --- | --- | --- | --- |
 | ![Rising](screenshots/nes/crest06.png) | ![Foam starts to spread](screenshots/nes/crest20.png) | ![Double crest](screenshots/nes/splash.png) | ![Wave reaches the edge](screenshots/nes/crest47.png) |
 
-The [ocean generator](src/nes-ocean.js) draws 48 phases of the water and reflected sunlight at build time. Another 24 phases animate the coast, including the gulls and lighthouse beacon. The [cartridge builder](src/nes.js) calculates 29 stages of a ripple. It shades the bright crest, blue trough and trailing lip across the whole curve before cutting it into 8×8 tiles. Identical patches share storage. This leaves 2,195 distinct tiles for the wave.
+The [ocean generator](src/nes-ocean.js) draws 48 phases of the water and reflected sunlight at build time. Another 24 phases animate the coast, including the gulls and lighthouse beacon. The [cartridge builder](src/nes.js) calculates 29 stages of a ripple. It shades the bright crest, blue trough and trailing lip across the whole curve before cutting it into 8×8 tiles. Identical patches share storage. This leaves 2,195 distinct tiles for the big splash. Another 247 tiles draw the smaller wakes.
 
 The [6502 code](src/nes.s) remembers where you splashed. It writes half of the next water tilemap per refresh during extended blanking, then switches between two background maps. MMC5 extended attributes select the graphics bank and palette for each tile. The ocean and ripple update about 30 times per second. The fox moves at about 60 updates per second.
 
-Try jumping sideways and watch the ring expand from the takeoff point. Landing starts a new wave. The camera stays fixed. Depth comes from the flattened shape of the wave, the changing water detail and how much of the fox is submerged.
+Swim across the bay and change direction. A fresh wake starts at the fox every 14 moving frames and lasts 28 frames. Each ring stays where the fox made it. Jump sideways and then jump again just after landing to see the next takeoff ring spread inside the previous splash.
+
+![Two overlapping NES rings during a jump](screenshots/nes/overlap.png)
+
+The camera stays fixed. Depth comes from the flattened shape of the wave, the changing water detail and how much of the fox is submerged.
 
 ## Game Boy Advance
 
@@ -41,6 +45,8 @@ The 8 MiB cartridge uses Mode 4 and alternates two 240×160 framebuffers. The ta
 ## All systems
 
 Use the D-pad or joystick to swim. Hold an action button or fire to dive and release to surface. On Macintosh use the arrow keys and Space or Z. These are interactive water demos with no score or finish line.
+
+The NES, Master System, SNES, Genesis and GBA videos start with a continuous swim and two turns. Watch the new ripples form along the path while older ones fade behind the fox.
 
 The gallery runs roughly from the simplest displays to the most detailed. Select an animation for the full recording with sound or a still for the screenshot set. The GIFs are short, reduced-frame-rate previews. The videos preserve the emulators’ playback speed.
 

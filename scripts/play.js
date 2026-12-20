@@ -35,66 +35,76 @@ const machine = target(platform);
 const dive = (process.env.DIVE || (platform === 'atari5200' ? 'a' : platform === 'nes' ? 'b' : 'a,b')).split(
   ',',
 );
-const swim = (
-  ['gba', 'sms'].includes(platform)
+const route = ['gba', 'sms'].includes(platform)
+  ? [
+      [20],
+      [24, 'b'],
+      [60],
+      [28, 'up', 'right'],
+      [20, 'up', 'left', 'b'],
+      [18, 'left'],
+      [42],
+      [30, 'down', 'left'],
+      [20, 'down', 'b'],
+      [48],
+      [38, 'right'],
+      [18, 'right', 'b'],
+      [26, 'up'],
+      [30],
+      [30, 'left'],
+      [22, 'b'],
+      [50],
+    ]
+  : platform === 'nes'
     ? [
         [20],
-        [24, 'b'],
-        [60],
-        [28, 'up', 'right'],
-        [20, 'up', 'left', 'b'],
-        [18, 'left'],
-        [42],
-        [30, 'down', 'left'],
-        [20, 'down', 'b'],
-        [48],
-        [38, 'right'],
-        [18, 'right', 'b'],
-        [26, 'up'],
-        [30],
-        [30, 'left'],
-        [22, 'b'],
+        [28, 'b'],
+        [65],
+        [35, 'right', 'a'],
+        [14, 'right'],
+        [45],
+        [36, 'up', 'left'],
+        [22, 'left', 'b'],
+        [38, 'down', 'left'],
+        [38],
+        [34, 'right', 'a'],
+        [38, 'down'],
+        [20, 'b'],
         [50],
+        [39, 'left'],
       ]
-    : platform === 'nes'
-      ? [
-          [20],
-          [28, 'b'],
-          [65],
-          [35, 'right', 'a'],
-          [14, 'right'],
-          [45],
-          [36, 'up', 'left'],
-          [22, 'left', 'b'],
-          [38, 'down', 'left'],
-          [38],
-          [34, 'right', 'a'],
-          [38, 'down'],
-          [20, 'b'],
-          [50],
-          [39, 'left'],
-        ]
-      : [
-          [26],
-          [42, 'right'],
-          [28, 'up', 'right'],
-          [28, 'up'],
-          [20, 'left'],
-          [32, 'left', ...dive],
-          [21, 'down', ...dive],
-          [24, 'down'],
-          [38, 'left', 'down'],
-          [23, 'down'],
-          [34, 'right'],
-          [28],
-          [30, 'up', 'right'],
-          [29, 'up', ...dive],
-          [16, 'left', ...dive],
-          [34, 'left'],
-          [34, 'down'],
-          [35],
-        ]
-).map(([frames, ...buttons]) => step(Math.round((frames * info.fps) / 60), ...buttons));
+    : [
+        [26],
+        [42, 'right'],
+        [28, 'up', 'right'],
+        [28, 'up'],
+        [20, 'left'],
+        [32, 'left', ...dive],
+        [21, 'down', ...dive],
+        [24, 'down'],
+        [38, 'left', 'down'],
+        [23, 'down'],
+        [34, 'right'],
+        [28],
+        [30, 'up', 'right'],
+        [29, 'up', ...dive],
+        [16, 'left', ...dive],
+        [34, 'left'],
+        [34, 'down'],
+        [35],
+      ];
+const wakes = ['nes', 'sms', 'snes', 'gba', 'genesis'].includes(platform);
+if (wakes)
+  route.unshift(
+    [42, 'left'],
+    [24, 'left', 'up'],
+    [52, 'right'],
+    [24, 'right', 'down'],
+    [30, 'right'],
+    [40, 'left'],
+    [20],
+  );
+const swim = route.map(([frames, ...buttons]) => step(Math.round((frames * info.fps) / 60), ...buttons));
 const shot = (name) => call('frame', { op: 'screenshot', path: join(out, name + '.png') });
 try {
   await call('loadMedia', {
@@ -137,6 +147,8 @@ try {
     if (platform === 'nes') {
       await seq(step(19, 'a'));
       await shot('jump');
+      await seq(step(20, 'right'), step(1, 'left', 'a'), step(12, 'left'));
+      await shot('overlap');
     }
     const pics = await Promise.all(
       ['surface', 'wake', 'dive', 'splash'].map((x) => readFile(join(out, x + '.png'))),

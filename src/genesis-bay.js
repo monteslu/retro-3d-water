@@ -127,3 +127,18 @@ export function wake(n, x, y) {
   if (v > 2 && abs(u + jit) < 11 - v * 0.62 && sin(y * 2.9 + n * 0.4) > 0.02) return abs(u) < 4 ? 6 : 3;
   return 0;
 }
+
+// Short capillary rings left by a stroke. Distort the lit and shadow edges
+// independently, then break the late crest into fading beads.
+export function stroke(frame, x, y) {
+  const r = hypot(x, 2.08 * y);
+  const a = Math.atan2(y * 2.08, x);
+  const motion = sin(5 * a + frame * 0.38) + cos(9 * a - frame * 0.36);
+  const d = r - 8 - frame * 1.48 + motion * 0.36;
+  const fade = min(1, (16 - frame) / 4);
+  if (d > 2.3 || d < -5 || (frame > 11 && sin(a * 13 + frame * 0.4) + cos(x * 0.7 + y * 0.4) > fade * 2))
+    return 0;
+  const light = 8 * exp(-((d / 2.1) ** 2)) - 5 * exp(-(((d + 2.9) / 1.77) ** 2));
+  if (abs(light) * fade < 0.86) return 0;
+  return min(15, max(1, round(8.7 + fade * (light + motion * 0.7))));
+}

@@ -48,3 +48,39 @@ export function spray(poses, tile) {
   }
   return 'glintOffset: dw ' + offsets.join(',') + '\nglintPoints: db ' + points.join(',') + '\n';
 }
+
+// Each swim stroke leaves a short-lived wake. Reuse the same graphics
+// for all four quadrants, with glints in the leading edge and a dark trough.
+export function wake(poses, tile) {
+  const offsets = [],
+    data = [];
+  let id = 0;
+  for (let frame = 0; frame < 32; frame++) {
+    offsets.push(data.length);
+    const r = 7 + frame * 0.79,
+      fade = Math.min(1, (32 - frame) / 14);
+    for (let y = 0; y < 2; y++)
+      for (let x = 0; x < 4; x++) {
+        const t = Uint8Array.from({ length: 64 }, (_, i) => {
+          const u = x * 8 + (i % 8) + 0.5,
+            v = y * 8 + (i >> 3) + 0.5;
+          const z = Math.hypot(u, v * 2.25) - r + 0.35 * Math.cos(v * 0.75 + frame * 0.26);
+          const f = fade * (1 + 0.2 * Math.sin(u + v * 0.82 + frame * 0.43));
+          const d = f * (Math.exp(-((z / 1.85) ** 2)) - 0.84 * Math.exp(-(((z + 3) / 1.92) ** 2)));
+          if (Math.abs(d) < 0.125) return 0;
+          return d < 0 ? (d < -0.45 ? 1 : 3) : d < 0.27 ? 6 : d < 0.58 ? 7 : d < 0.8 ? 8 : 9;
+        });
+        if (!t.some(Boolean)) continue;
+        if (id >= 256) throw Error('wake tile budget');
+        tile(poses, 256 + id, t);
+        for (let j = 0; j < 4; j++) {
+          const dx = j & 1 ? -8 * (x + 1) : 8 * x,
+            dy = j & 2 ? -8 * (y + 1) : y * 8;
+          data.push(64 + dx, dy & 255, id, 0x39 | (j << 6));
+        }
+        id++;
+      }
+    data.push(0);
+  }
+  return 'wakeIndex: dw ' + offsets.join(',') + '\nwakeData: db ' + data.join(',') + '\n';
+}

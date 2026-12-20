@@ -58,7 +58,7 @@ const sizes = {
 };
 run(
   '-ss',
-  ['nes', 'gba', 'sms'].includes(id) ? '0.62' : '2.54',
+  ['nes', 'sms', 'snes', 'genesis', 'gba'].includes(id) ? '0.19' : '2.54',
   '-t',
   '3.44',
   '-i',

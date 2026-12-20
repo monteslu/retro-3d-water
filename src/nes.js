@@ -86,6 +86,39 @@ export function makeProject() {
     }
     fronts[n] = rows;
   }
+  // A shorter, independent wake expands from the most recent strokes.
+  // Its row programs live in odd PRG banks untouched by the large wave.
+  const wakes = [];
+  for (let stage = 0; stage < 14; stage++) {
+    const r = 8 + stage * 2.73;
+    const rows = [];
+    for (let y = -9; y <= 9; y++) {
+      const line = [];
+      for (let x = -7; x <= 7; x++) {
+        let energy = 0;
+        const patch = new Uint8Array(64);
+        for (let i = 0; i < 64; i++) {
+          const u = x * 8 + (i & 7) - 1.5,
+            v = (y * 8 + (i >> 3) - 3.5) * 2.1;
+          const z = Math.hypot(u, v) - r + 0.58 * Math.sin(u * 0.35 + stage * 0.5 + v * 0.25);
+          const tilt = v / Math.max(1, Math.hypot(u, v));
+          const glint = Math.sin(u * 0.34 + v * 0.68 + stage * 0.75);
+          const bright = 2.5 * Math.exp(-((z / 3) ** 2));
+          const shadow = 1.68 * Math.exp(-(((z + 5) / 3.2) ** 2));
+          const strength = Math.min(1, (14 - stage) / 4);
+          const f = (bright * (0.94 + 0.19 * tilt + 0.2 * glint) - shadow) * strength;
+          patch[i] = Math.min(96, Math.max(0, Math.round(47 + 8 * glint + 9 * tilt + f * 29)));
+          energy += Math.abs(f);
+        }
+        if (energy > 19) {
+          samples.push(patch);
+          line.push([x, patch]);
+        }
+      }
+      rows.push(line);
+    }
+    wakes.push(rows);
+  }
   const patterns = new Map();
   for (const t of samples) {
     const pixels = t.map((v, i) =>
@@ -93,8 +126,8 @@ export function makeProject() {
     );
     const key = pixels.join('');
     if (!patterns.has(key)) {
-      const id = patterns.size;
-      if (id >= 9 * 256) throw Error('Too many patches');
+      const id = patterns.size < 2304 ? patterns.size : patterns.size + 6 * 256;
+      if (id >= 19 * 256) throw Error('Too many patches');
       patterns.set(key, id);
       for (let page = 0; page < 4; page++) put((page * 64 + 45) * 256 + id, (x, y) => pixels[x + 8 * y]);
     }
@@ -105,9 +138,20 @@ export function makeProject() {
   // copies to fit the rest of the rendering work into a single refresh.
   for (let phase = 0; phase < 12; phase++) {
     let cursor = (5 + 2 * phase) * 8192;
+    // Restore equal bank/palette values together to spare 6502 cycles.
+    const byTile = new Map();
     for (let j = 0; j < 960; j++) {
-      maps.set([0xa9, maps[phase * 1024 + j], 0x8d, j & 255, 3 + (j >> 8)], cursor);
-      cursor += 5;
+      const code = maps[phase * 1024 + j];
+      if (!byTile.has(code)) byTile.set(code, []);
+      byTile.get(code).push(j);
+    }
+    for (const [code, slots] of byTile) {
+      maps.set([0xa9, code], cursor);
+      cursor += 2;
+      for (const j of slots) {
+        maps.set([0x8d, j & 255, 3 + (j >> 8)], cursor);
+        cursor += 3;
+      }
     }
     for (let j = 0; j < 256; j++) {
       maps.set([0xa9, j, 0x8d, j, 0x61, 0x8d, j, 0x62, 0x8d, j, 0x63], cursor);
@@ -118,12 +162,16 @@ export function makeProject() {
   // Generate row programs for the expanding wave. Every frame gets an
   // 8 KiB PRG page with 6502 code and immediate tile selectors.
   for (let n = 0; n < 58; n += 2) {
-    let off = (n + 4) * 8192;
+    program(n + 4, fronts[n]);
+  }
+  wakes.forEach((rows, i) => program(29 + 2 * i, rows));
+  function program(bank, rows) {
+    let off = bank * 8192;
     function emit(...ins) {
       for (const v of ins) maps[off++] = v;
     }
     for (let y = -9; y <= 9; y++) {
-      const line = fronts[n][y + 9].map(([x, t]) => [x, t.id]);
+      const line = rows[y + 9].map(([x, t]) => [x, t.id]);
       if (!line.length) continue;
       // indexed row pointers, clamped to a discard area outside the sea
       emit(
@@ -150,29 +198,15 @@ export function makeProject() {
         if (x === previous + 1)
           emit(0xc8); // INY
         else emit(0xa5, 22, 0x18, 0x69, x + 16, 0xa8);
-        emit(
-          0xc0,
-          16,
-          0x90,
-          12,
-          0xc0,
-          48,
-          0xb0,
-          8,
-          0xa9,
-          109 + (tile >> 8),
-          0x91,
-          9,
-          0xa9,
-          tile & 255,
-          0x91,
-          23,
-        );
+        // A column can cross at most one edge for a valid swim position.
+        if (x < 0) emit(0xc0, 16, 0x90, 8);
+        if (x > 0) emit(0xc0, 48, 0xb0, 8);
+        emit(0xa9, 109 + (tile >> 8), 0x91, 9, 0xa9, tile & 255, 0x91, 23);
         previous = x;
       }
     }
     emit(0x60);
-    if (off > (n + 5) * 8192) throw Error('ring bank overflow');
+    if (off > (bank + 1) * 8192) throw Error('ring bank overflow');
   }
   // Six poses in the first 1 KiB sprite page.
   for (let turn = 0; turn < 3; turn++)

@@ -25,15 +25,15 @@ reset:
  sta $4200
  lda #$40
  sta $210b
- lda #$70
+ lda #$50
  sta $2107
- lda #$79
+ lda #$59
  sta $2108
  lda #$01
  sta $212d
  lda #$02
  sta $2130
- lda #$42
+ lda #$52
  sta $2131
  stz $2133
  lda #$13
@@ -57,6 +57,15 @@ objpal:
  inx
  cpx #$0020
  bne objpal
+ lda #$c0
+ sta $2121
+ ldx #$0000
+wakepal:
+ lda colors,x
+ sta $2122
+ inx
+ cpx #$0020
+ bne wakepal
  ldx #$1801
  stx $4300
  ldx #$0000
@@ -75,7 +84,7 @@ objpal:
  lda #$01
  sta $420b
  lda #$00
- ldy #$7000
+ ldy #$5000
  ldx #$0200
  jsr map
  jsr UploadTune
@@ -103,6 +112,11 @@ clearvars:
  stz $210e
  stz $210e
 home:
+ lda #$20
+ sta $20
+ sta $21
+ sta $22
+ stz $29
  lda #$80
  sta $00
  lda #$95
@@ -111,6 +125,10 @@ home:
  stz $04
  jsr splash
 loop:
+ lda $00
+ sta $2f
+ lda $01
+ sta $30
  lda $4219
  sta $05
  and #$10
@@ -176,25 +194,18 @@ loop:
  bcs .done
  inc $06
 .done:
- lda $06
- cmp #$3f
- bne .draw
- lda $05
- and #$0f
- beq .draw
- jsr splash
-.draw:
+ jsr wake
  jsr draw
  jsr blank
  lda $03
  lsr
  and #$3f
- ldy #$7100
+ ldy #$5100
  ldx #$0500
  jsr map
  lda $06
  ora #$40
- ldy #$7800
+ ldy #$5800
  ldx #$0480
  jsr map
  lda $06
@@ -433,6 +444,126 @@ draw:
  inx
  cpx #$00d0
  bcc .hide
+ rts
+
+ ; Three independent world-space wake centers. Mark old slots inactive
+ ; after 32 frames. Spawn every 13 frames only while swimming at the surface.
+wake:
+ ldx #$0002
+.advance:
+ lda $20,x
+ cmp #$20
+ bcs .next
+ inc $20,x
+.next:
+ dex
+ bpl .advance
+ lda $29
+ beq .ready
+ dec $29
+.ready:
+ lda $04
+ bne .draw
+ lda $00
+ cmp $2f
+ bne .move
+ lda $01
+ cmp $30
+ beq .draw
+.move:
+ lda $29
+ bne .draw
+ ldx #$0002
+.free:
+ lda $20,x
+ cmp #$20
+ bcs .spawn
+ dex
+ bpl .free
+ bra .draw
+.spawn:
+ lda #$0d
+ sta $29
+ stz $20,x
+ lda $00
+ sta $23,x
+ lda $01
+ sta $26,x
+.draw:
+ ldx #$00d0
+ ldy #$0002
+.slot:
+ sty $2a
+ lda $0020,y
+ cmp #$20
+ bcs .nextslot
+ sta $2c
+ lda $0023,y
+ sta $2d
+ lda $0026,y
+ sta $2e
+ rep #$20
+ lda $2c
+ and #$001f
+ asl
+ tay
+ lda wakeIndex,y
+ tay
+ sep #$20
+.tile:
+ lda wakeData,y
+ beq .nextslot
+ sec
+ sbc #$40
+ bmi .left
+ clc
+ adc $2d
+ bcs .skip
+ bra .show
+.left:
+ clc
+ adc $2d
+ bcc .skip
+.show:
+ sta $0200,x
+ iny
+ lda wakeData,y
+ clc
+ adc $2e
+ sta $0201,x
+ iny
+ lda wakeData,y
+ sta $0202,x
+ iny
+ lda wakeData,y
+ sta $0203,x
+ inx
+ inx
+ inx
+ inx
+ iny
+ bra .tile
+.skip:
+ iny
+ iny
+ iny
+ iny
+ bra .tile
+.nextslot:
+ ldy $2a
+ dey
+ bpl .slot
+ lda #$f0
+.hide:
+ cpx #$0200
+ bcs .done
+ sta $0201,x
+ inx
+ inx
+ inx
+ inx
+ bra .hide
+.done:
  rts
 
 UploadTune:

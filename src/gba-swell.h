@@ -2,8 +2,8 @@
 static const u8 *seaFrame;
 extern void refract(u16 *, const u8 *, const unsigned *, int) __attribute__((long_call));
 static __attribute__((section(".iwram"),long_call)) void pulse(int cx,int cy,int age,int echo){
-  if(echo || (unsigned)age>=32) return;
-  int band = cy<88?0:cy<119?1:2;
+  if((unsigned)age>=(echo?16:32)) return;
+  int band = echo?3:cy<88?0:cy<119?1:2;
   const unsigned *table=(const unsigned *)0x08340000;
   const unsigned *run=(const unsigned *)(0x08000000+table[age+32*band]);
   cx &= ~1;
@@ -69,4 +69,20 @@ static __attribute__((section(".iwram"),long_call)) void surfaceFX(int x,int y,i
     dot(u,v,255);
     if((i&3) && age<7){dot(u,v+1,226);dot(u+1,v,241);}
   }
+}
+
+// Keep a history of stroke positions. A turn makes a fresh disturbance,
+// while the last two are still expanding where the fox made them.
+static void strokes(int x,int y,int dx,int dy,int depth){
+  static int wx[3],wy[3],age[3]={16,16,16},cooldown,lastX,lastY;
+  int moving=dx||dy;
+  if(cooldown)cooldown--;
+  if(moving && !depth && (!cooldown || (cooldown<=3 && (dx!=lastX||dy!=lastY)))){
+    for(int i=2;i>0;i--){
+      wx[i]=wx[i-1];wy[i]=wy[i-1];age[i]=age[i-1];
+    }
+    wx[0]=x;wy[0]=y;age[0]=0;
+    cooldown=6;lastX=dx;lastY=dy;
+  }
+  for(int i=2;i>=0;i--)if(age[i]<16)pulse(wx[i],wy[i],age[i]++,1);
 }

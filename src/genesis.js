@@ -1,11 +1,11 @@
 import { source, casts } from './gba-water.js';
-import { colors, waves, crest, wake } from './genesis-bay.js';
+import { colors, waves, crest, wake, stroke } from './genesis-bay.js';
 const store = (buf, at, p) => {
   for (let i = 0; i < 64; i += 2) buf[at + (i >> 1)] = p[i] * 16 + p[i + 1];
 };
 export function makeProject() {
   const world = Buffer.alloc(48 * 32768),
-    actors = Buffer.alloc(60160 + 3 * 32 * 3072);
+    actors = Buffer.alloc(60160 + 3 * 32 * 3072 + 4096);
   colors.forEach((v, i) =>
     actors.writeUInt16BE(((v >> 20) & 14) | ((v >> 8) & 224) | ((v << 4) & 3584), i * 2),
   );
@@ -29,6 +29,15 @@ export function makeProject() {
         56064 + frame * 256 + j * 32,
         Uint8Array.from({ length: 64 }, (_, i) =>
           wake(frame, 8 * (j >> 1) + (i & 7), 8 * (j & 1) + (i >> 3)),
+        ),
+      );
+  for (let frame = 0; frame < 16; frame++)
+    for (let j = 0; j < 8; j++)
+      store(
+        actors,
+        355072 + frame * 256 + j * 32,
+        Uint8Array.from({ length: 64 }, (_, k) =>
+          stroke(frame, (j >> 1) * 8 + (k & 7) + 0.5, (j & 1) * 8 + (k >> 3) + 0.5),
         ),
       );
   const models = casts();
@@ -62,6 +71,14 @@ export function makeProject() {
                   crest(block * 32 + col * 8 + (j & 7) + 0.5, row * 24 + sub * 8 + (j >> 3) + 0.5, i, depth),
                 ),
               );
+      // Suppress blank sprite rectangles to reserve scanline bandwidth
+      // for the overlapping strokes. Track the mask of the resident frame.
+      let mask = 0;
+      for (let j = 0; j < 8; j++) {
+        const start = (j >> 2) * 42 + (j & 3) * 12;
+        if (b.subarray(start * 32, (start + ((j & 3) === 3 ? 6 : 12)) * 32).some(Boolean)) mask |= 1 << j;
+      }
+      b[2720] = mask;
       const drop = Buffer.alloc(64);
       for (const j of [19, 20, 26, 27, 29, 34, 36, 37, 43, 44]) drop[j] = j < 29 ? 9 : 7;
       store(b, 84 * 32, drop);

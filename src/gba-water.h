@@ -93,13 +93,11 @@ static void swim(struct Swim *state, int dx, int dy, int dive,
     depth++;
   if (!dive && depth)
     depth--;
-#ifdef SWELL
-  if ((state->age >= 32 && (dx || dy)) ||
-#else
-  if (state->age >= 28 ||
+  if (
+#ifndef SWELL
+      state->age >= 28 ||
 #endif
-      (!dive && state->previous) ||
-      (dive && !state->previous)) {
+      (!dive && state->previous) || (dive && !state->previous)) {
     ax = x;
     ay = y;
     state->age = 0;
@@ -107,13 +105,12 @@ static void swim(struct Swim *state, int dx, int dy, int dive,
   state->previous = !!dive;
   int stage = state->age;
   pulse(ax, ay, stage, 0);
-#ifndef SWELL
-  pulse(ax, ay, stage - 3, 1);
-  pulse(x, y, (water & 7) >> 1, 0);
-#endif
 #ifdef SWELL
+  strokes(x, y, x - state->x, y - state->y, depth || dive);
   if (stage < 32) state->age++;
 #else
+  pulse(ax, ay, stage - 3, 1);
+  pulse(x, y, (water & 7) >> 1, 0);
   state->age += (SPEED <= 2 ? 1 : 2);
 #endif
   const unsigned char *src =

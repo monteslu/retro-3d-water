@@ -44,17 +44,17 @@ function profile(x, y, n, depth) {
 }
 export function bakeSwell(rom) {
   const base = 0x340000;
-  let pos = base + 3 * 32 * 4;
+  let pos = base + 4 * 32 * 4;
   function emit(word) {
     rom.writeUInt32LE(word >>> 0, pos);
     pos += 4;
   }
-  for (let depth = 0; depth < 3; depth++)
-    for (let n = 0; n < 32; n++) {
+  for (let depth = 0; depth < 4; depth++)
+    for (let n = 0; n < (depth === 3 ? 16 : 32); n++) {
       rom.writeUInt32LE(pos, base + 4 * (32 * depth + n));
       for (let y = -70; y <= 94; y++) {
         const row = [];
-        for (let x = -160; x < 160; x++) row.push(profile(x, y, n, depth));
+        for (let x = -160; x < 160; x++) row.push(depth === 3 ? wake(x, y, n) : profile(x, y, n, depth));
         for (let i = 0; i < 320; ) {
           if (!row[i] && !row[i + 1]) {
             i += 2;
@@ -68,4 +68,21 @@ export function bakeSwell(rom) {
       }
       emit(0);
     }
+}
+
+// Short ripples overlap the splash. Store only the parts that catch light.
+function wake(x, y, n) {
+  const v = y * 2.3;
+  const r = hypot(x, v);
+  const z = r - (8 + 1.75 * n) + 0.65 * sin(0.31 * x + v * 0.19 + n * 0.19);
+  const g = (d, s) => exp(-(((z + d) / s) ** 2));
+  const shimmer = 0.76 + 0.24 * sin(x * 0.39 + 0.25 * v + n * 0.34) + 0.15 * cos(x * 0.2 - v * 0.34);
+  const gain = min(1, (16 - n) / 8) * shimmer;
+  const shade = round((g(0, 2.15) * 118 - g(3.4, 2.55) * 57) * gain);
+  if (abs(shade) < 10) return 0;
+  return (
+    ((shade << 16) |
+      ((round(((-1.5 * x) / max(1, r)) * gain) + 240 * round((-v / max(1, r)) * gain)) & 65535)) >>>
+    0
+  );
 }

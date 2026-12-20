@@ -21,6 +21,15 @@ temp=19
 old=20
 tone=21
 screen=25
+stroke=26
+wakeX=27
+wakeY=28
+trail=29
+trailX=30
+trailY=31
+echo=32
+echoX=33
+echoY=34
 palette:
 .byte $11,$21,$31,$30, $11,$21,$3c,$30, $11,$0b,$21,$2a, $11,$21,$16,$30
 .byte $11,$0f,$16,$30, $11,$01,$12,$21, $11,$11,$31,$30, $11,$01,$11,$31
@@ -216,26 +225,65 @@ keep:
  inc age
  bne render
 coast:
- lda pad
- and #15
- beq render
- lda dive
- bne render
+ jmp render
 splash:
  jsr ripple
 render:
+ lda echo
+ cmp #58
+ bcs :+
+ inc echo
+:
+ ; The two smaller rings are staggered by 14 refreshes. Their origins stay
+ ; in world space when the player turns, stops or leaves the water.
+ lda trail
+ cmp #28
+ bcs :+
+ inc trail
+: lda stroke
+ cmp #28
+ bcs :+
+ inc stroke
+: lda stroke
+ cmp #14
+ bcc @draw
+ lda age
+ cmp #12
+ bcc @draw
+ lda flight
+ ora dive
+ bne @draw
+ lda pad
+ and #15
+ beq @draw
+ lda stroke
+ sta trail
+ lda wakeX
+ sta trailX
+ lda wakeY
+ sta trailY
+ lda #0
+ sta stroke
+ lda px
+ sta wakeX
+ lda py
+ sta wakeY
+@draw:
  lda #$ff
+ .repeat 64,j
+ sta $200+j*4
+ .endrepeat
  ldx #0
-: sta $200,x
- inx
- inx
- inx
- inx
- bne :-
  jsr draw
  jsr detail
+ lda stroke
+ cmp #28
+ bcc :+
+ lda age
+ cmp #21
+ bcc :+
  jsr ring
- jsr sound
+: jsr sound
  lda tick
  and #1
  bne :+
@@ -323,6 +371,9 @@ wait:
  bpl wait
  rts
 home:
+ lda #58
+ sta age
+ sta echo
  lda #128
  sta px
  lda #158
@@ -332,6 +383,18 @@ home:
  sta flight
  sta direction
 ripple:
+ ; Let a mature wave finish behind the next impact.
+ lda age
+ cmp #34
+ bcc :+
+ sta echo
+ lda rx
+ sta echoX
+ lda ry
+ sta echoY
+: lda #28
+ sta stroke
+ sta trail
  lda #0
  sta age
  lda px
@@ -731,10 +794,30 @@ prepare:
  sta $5115
  jmp $a000
 compose:
- lda age
+ lda echo
+ cmp #58
+ bcs :+
+ and #$fe
+ clc
+ adc #$84
+ sta $5115
+ lda echoX
+ clc
+ adc #2
+ lsr
+ lsr
+ lsr
+ sta 22
+ lda echoY
+ lsr
+ lsr
+ lsr
+ tax
+ jsr $a000
+: lda age
  and #$fe
  cmp #58
- bcs done
+ bcs wake
  clc
  adc #$84
  sta $5115
@@ -751,6 +834,48 @@ compose:
  lsr
  tax
  jsr $a000
+wake:
+ lda trail
+ cmp #28
+ bcs newest
+ and #$fe
+ clc
+ adc #$9d
+ sta $5115
+ lda trailX
+ clc
+ adc #2
+ lsr
+ lsr
+ lsr
+ sta 22
+ lda trailY
+ lsr
+ lsr
+ lsr
+ tax
+ jsr $a000
+newest:
+ lda stroke
+ cmp #28
+ bcs done
+ and #$fe
+ clc
+ adc #$9d
+ sta $5115
+ lda wakeX
+ clc
+ adc #2
+ lsr
+ lsr
+ lsr
+ sta 22
+ lda wakeY
+ lsr
+ lsr
+ lsr
+ tax
+ jmp $a000
 done:
  rts
 animate:

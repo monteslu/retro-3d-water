@@ -43,8 +43,8 @@ function ripple() {
   for (let n = 0; n < 56; n++) {
     const large = n >= 24,
       age = large ? n - 24 : n;
-    const r = 6 + age * (large ? 3.48 : 2.06);
-    const decay = min(1, ((large ? 32 : 24) - age) / (large ? 8 : 6));
+    const r = 6 + age * (large ? 3.48 : 1.8);
+    const decay = max(0, min(1, ((large ? 32 : 16) - age) / (large ? 8 : 7)));
     const patches = [];
     for (let y = -7; y <= 7; y++)
       for (let x = -14; x <= 14; x++) {
@@ -60,11 +60,15 @@ function ripple() {
             (d - r + 0.48 * sin(u * 0.17 + age * 0.37 + 0.09 * v)) / (1 + (0.32 * abs(v)) / max(d, 1));
           const g = (a, b) => exp(-(((z + a) / b) ** 2));
           const glint = sin(u * 0.45 + v * 0.48 + n * 0.33) + cos(u * 0.26 - v * 0.17 + n * 0.5);
-          const h = (4.25 * g(0, 3.45) - 3.25 * g(5.8, 4.25) + 2.4 * g(11.4, 2.7)) * decay;
+          const h =
+            decay *
+            (large
+              ? 4.25 * g(0, 3.45) - 3.25 * g(5.8, 4.25) + 2.4 * g(11.4, 2.7)
+              : (3.95 * g(0, 2.6) - 2.05 * g(4.1, 3.1)) * (0.88 + 0.16 * glint));
           tile[i ^ mask] = round(24 * limit(4.74 + h + glint * 0.24, 1, 8));
           energy += abs(h);
         }
-        if (energy > 39) {
+        if (energy > (large ? 39 : 26)) {
           samples.push(tile);
           patches.push({ x, y, tile, mask });
         }

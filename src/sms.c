@@ -63,12 +63,18 @@ void main(void){
   for(i=0;i<8;i++)block((const u8*)0x8000+64*i);
  }
  sound=0xff;sound=0xdf;reset();pulse=0;
+#if !GEAR
+ prepare();
+#endif
  for(;;){
   swim((~joy)&63);page=tick+2;
   compose();
   wait();
   dest(flip?14848:12800);
   for(i=8;i<24;i++)block(screen+i*64);
+#if !GEAR
+  prepare();
+#endif
   wait();
   dest(12096);
   for(i=0;i<3;i++)block(fox+step*192+i*64);
